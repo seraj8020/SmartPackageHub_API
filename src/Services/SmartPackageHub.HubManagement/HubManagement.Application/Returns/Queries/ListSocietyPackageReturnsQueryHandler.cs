@@ -39,12 +39,15 @@ namespace HubManagement.Application.Returns.Queries
         {
             ArgumentNullException.ThrowIfNull(request);
 
-            var returns = _returns.FetchMulti(r => r.SocietyId == request.SocietyId, noTracking: true)
-                .AsEnumerable()
-                .Where(r => !request.OpenOnly ||
-                            r.Status is PackageReturnStatus.ReturnRequested
-                                or PackageReturnStatus.ReturnReceived
-                                or PackageReturnStatus.ReturnShelved)
+            // Filter open statuses in the query (not after materializing the full society history).
+            var returns = (request.OpenOnly
+                    ? _returns.FetchMulti(
+                        r => r.SocietyId == request.SocietyId &&
+                             (r.Status == PackageReturnStatus.ReturnRequested
+                              || r.Status == PackageReturnStatus.ReturnReceived
+                              || r.Status == PackageReturnStatus.ReturnShelved),
+                        noTracking: true)
+                    : _returns.FetchMulti(r => r.SocietyId == request.SocietyId, noTracking: true))
                 .OrderByDescending(r => r.RequestedAtUtc)
                 .ToList();
 

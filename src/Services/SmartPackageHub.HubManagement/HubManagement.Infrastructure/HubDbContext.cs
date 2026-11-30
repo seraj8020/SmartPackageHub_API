@@ -14,6 +14,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure
 
         public DbSet<Society> Societies { get; set; }
         public DbSet<SocietyCarrierReturnPolicy> SocietyCarrierReturnPolicies { get; set; }
+        public DbSet<SocietyDeliverySlotWindow> SocietyDeliverySlotWindows { get; set; }
         public DbSet<Resident> Residents { get; set; }
         public DbSet<Package> Packages { get; set; }
         public DbSet<PackageIntake> PackageIntakes { get; set; }
@@ -72,6 +73,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(ShelfEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(SocietyEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(SocietyCarrierReturnPolicyEntityConfiguration).Assembly);
+            modelBuilder.ApplyConfigurationsFromAssembly(typeof(SocietyDeliverySlotWindowEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(UserEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(UserSocietyEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(VacationHoldEntityConfiguration).Assembly);

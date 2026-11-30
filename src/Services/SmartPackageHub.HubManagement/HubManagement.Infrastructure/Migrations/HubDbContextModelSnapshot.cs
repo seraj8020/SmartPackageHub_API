@@ -1306,6 +1306,53 @@ namespace HubManagement.Infrastructure.Migrations
                     b.ToTable("SocietyCarrierReturnPolicies", (string)null);
                 });
 
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.SocietyDeliverySlotWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Capacity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(5);
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("SocietyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SocietyId", "SortOrder")
+                        .HasDatabaseName("IX_SocietyDeliverySlotWindows_SocietyId_SortOrder");
+
+                    b.HasIndex("SocietyId", "StartTime", "EndTime")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SocietyDeliverySlotWindows_SocietyId_Start_End");
+
+                    b.ToTable("SocietyDeliverySlotWindows", (string)null);
+                });
+
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.SupportRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2306,6 +2353,15 @@ namespace HubManagement.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.SocietyCarrierReturnPolicy", b =>
+                {
+                    b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
+                        .WithMany()
+                        .HasForeignKey("SocietyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.SocietyDeliverySlotWindow", b =>
                 {
                     b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
                         .WithMany()

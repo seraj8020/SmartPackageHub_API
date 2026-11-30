@@ -1,23 +1,24 @@
+using HubManagement.Application.DeliverySlots.Helpers;
 using HubManagement.Core.Hubs.Entities;
 using SmartPackageHub.Applications.Abstractions.Repositories;
-using HubManagement.Application.DeliverySlots.Helpers;
 
 namespace HubManagement.Application.DeliverySlots.Services
 {
     /// <summary>
-    /// Keeps a 6-9 system default on hub packages until the resident picks a slot.
+    /// Keeps the society default door window on hub packages until the resident picks a slot.
     /// </summary>
     internal static class DefaultDeliverySlotService
     {
-        public const string DefaultNotes =
-            "System default door-delivery window (6-9). Available while the package is at the hub until you pick a slot.";
+        public static string NotesFor(DeliverySlotWindowDefinition defaultWindow) =>
+            $"System default door-delivery window ({defaultWindow.Label}). Available while the package is at the hub until you pick a slot.";
 
         public static bool EnsureDefaultForPackage(
             IRepository<DeliverySlot> slots,
             Package package,
             Guid residentId,
             DateTime utcNow,
-            IDictionary<Guid, DeliverySlot> activeByPackage)
+            IDictionary<Guid, DeliverySlot> activeByPackage,
+            DeliverySlotWindowDefinition defaultWindow)
         {
             ArgumentNullException.ThrowIfNull(slots);
             ArgumentNullException.ThrowIfNull(package);
@@ -29,10 +30,10 @@ namespace HubManagement.Application.DeliverySlots.Services
                 if (!DeliverySlotWindows.IsSystemDefault(active.Status))
                     return false;
 
-                // Default expired (day passed) while package still at hub - roll to next 6-9.
+                // Default expired (day passed) while package still at hub - roll to next default window.
                 if (active.WindowEnd <= utcNow)
                 {
-                    var (nextStart, nextEnd) = DeliverySlotWindows.NextDefaultWindow(utcNow);
+                    var (nextStart, nextEnd) = DeliverySlotWindows.NextDefaultWindow(utcNow, defaultWindow);
                     active.Reschedule(nextStart, nextEnd);
                     return true;
                 }
@@ -40,7 +41,7 @@ namespace HubManagement.Application.DeliverySlots.Services
                 return false;
             }
 
-            var (windowStart, windowEnd) = DeliverySlotWindows.NextDefaultWindow(utcNow);
+            var (windowStart, windowEnd) = DeliverySlotWindows.NextDefaultWindow(utcNow, defaultWindow);
             var created = DeliverySlot.Create(
                 package.SocietyId,
                 residentId,
@@ -48,7 +49,7 @@ namespace HubManagement.Application.DeliverySlots.Services
                 windowStart,
                 windowEnd,
                 DeliverySlotWindows.StatusDefault,
-                DefaultNotes);
+                NotesFor(defaultWindow));
             slots.Insert(created);
             activeByPackage[package.Id] = created;
             return true;

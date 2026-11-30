@@ -1,6 +1,7 @@
 using AutoMapper;
 using HubManagement.Application.DeliverySlots;
 using HubManagement.Application.DeliverySlots.Helpers;
+using HubManagement.Application.DeliverySlots.Services;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
@@ -16,6 +17,7 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<Package> _packages;
         private readonly IRepository<DeliverySlot> _slots;
+        private readonly IRepository<SocietyDeliverySlotWindow> _slotWindows;
         private readonly IRepository<PackageIntake> _intakes;
         private readonly IRepository<PackageReturn> _returns;
         private readonly IRepository<PackageReturnImage> _returnImages;
@@ -29,6 +31,7 @@ namespace HubManagement.Application.HubResidents.Queries
             IRepository<Resident> residents,
             IRepository<Package> packages,
             IRepository<DeliverySlot> slots,
+            IRepository<SocietyDeliverySlotWindow> slotWindows,
             IRepository<PackageIntake> intakes,
             IRepository<PackageReturn> returns,
             IRepository<PackageReturnImage> returnImages,
@@ -40,6 +43,7 @@ namespace HubManagement.Application.HubResidents.Queries
             _residents = residents;
             _packages = packages;
             _slots = slots;
+            _slotWindows = slotWindows;
             _intakes = intakes;
             _returns = returns;
             _returnImages = returnImages;
@@ -165,7 +169,10 @@ namespace HubManagement.Application.HubResidents.Queries
                 DeliverySlotWindowEnd = slot?.WindowEnd,
                 DeliverySlotLabel = slot == null
                     ? null
-                    : DeliverySlotWindows.LabelFor(slot.WindowStart, slot.WindowEnd),
+                    : DeliverySlotWindows.LabelFor(
+                        SocietyDeliverySlotWindowCatalog.GetActiveWindows(_slotWindows, resident.SocietyId),
+                        slot.WindowStart,
+                        slot.WindowEnd),
                 PreferredDeliveryMethod = package.PreferredDeliveryMethod,
                 IsDamaged = isDamaged,
                 AuthorizedCollector = collector is null

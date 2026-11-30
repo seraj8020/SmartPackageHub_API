@@ -129,14 +129,20 @@ namespace HubManagement.Application.DeliverySlots.Commands
                     slot.Status != DeliverySlotWindows.StatusCancelled)
                 .FirstOrDefault();
 
-            if (activeForPackage != null && !DeliverySlotWindows.IsSystemDefault(activeForPackage.Status))
+            // Idempotent: already on this window.
+            if (activeForPackage is not null &&
+                !DeliverySlotWindows.IsSystemDefault(activeForPackage.Status) &&
+                activeForPackage.WindowStart == request.WindowStart &&
+                activeForPackage.WindowEnd == request.WindowEnd)
             {
+                package.SetPreferredDeliveryMethod("DoorDelivery");
+                _packages.Update(package);
+                await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new BookDeliverySlotResult
                 {
                     Found = true,
-                    Conflict = true,
-                    Succeeded = false,
-                    Message = "A delivery slot is already booked for this package.",
+                    Succeeded = true,
+                    Message = "Door delivery slot already booked for this window.",
                     Slot = Map(activeForPackage, package),
                 };
             }
@@ -144,6 +150,7 @@ namespace HubManagement.Application.DeliverySlots.Commands
             var dayStart = request.WindowStart.Date;
             var dayEnd = dayStart.AddDays(1);
             // Keep the predicate EF-translatable (no IsSystemDefault() call in the expression tree).
+            // Exclude this package's current booking so residents can change windows freely.
             var bookedInWindow = _slots
                 .FetchMulti(slot =>
                     slot.SocietyId == request.SocietyId &&
@@ -152,9 +159,9 @@ namespace HubManagement.Application.DeliverySlots.Commands
                     slot.WindowStart >= dayStart &&
                     slot.WindowStart < dayEnd &&
                     slot.WindowStart == request.WindowStart &&
-                    slot.WindowEnd == request.WindowEnd)
-                .AsEnumerable()
-                .Count(slot => activeForPackage == null || slot.Id != activeForPackage.Id);
+                    slot.WindowEnd == request.WindowEnd &&
+                    slot.PackageId != request.PackageId)
+                .Count();
 
             if (bookedInWindow >= matchedWindow.Capacity)
             {
@@ -167,7 +174,8 @@ namespace HubManagement.Application.DeliverySlots.Commands
                 };
             }
 
-            if (activeForPackage != null && DeliverySlotWindows.IsSystemDefault(activeForPackage.Status))
+            // Replace default or previous booked window with the newly selected one.
+            if (activeForPackage is not null)
                 activeForPackage.Cancel();
 
             var slot = DeliverySlot.Create(

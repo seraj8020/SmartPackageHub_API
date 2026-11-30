@@ -31,6 +31,21 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             return Ok(config);
         }
 
+        /// <summary>Published FAQs for resident self-serve (optional category + keyword filter).</summary>
+        [HttpGet("faqs")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(IReadOnlyList<FaqArticleDto>), StatusCodes.Status200OK)]
+        public async Task<ActionResult<IReadOnlyList<FaqArticleDto>>> ListFaqs(
+            [FromQuery] string? category,
+            [FromQuery] string? q,
+            CancellationToken cancellationToken)
+        {
+            var rows = await _mediator
+                .Send(new GetPublishedFaqsQuery(category, q), cancellationToken)
+                .ConfigureAwait(false);
+            return Ok(rows);
+        }
+
         /// <summary>List support tickets for a resident (newest first).</summary>
         [HttpGet("requests")]
         [MapToApiVersion(ApiVersions.V2)]

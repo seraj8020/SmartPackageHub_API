@@ -450,6 +450,48 @@ namespace HubManagement.Infrastructure.Migrations
                     b.ToTable("DispatchBatches", (string)null);
                 });
 
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.FaqArticle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsPublished")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsPublished", "Category", "SortOrder")
+                        .HasDatabaseName("IX_FaqArticles_Published_Category_SortOrder");
+
+                    b.ToTable("FaqArticles", (string)null);
+                });
+
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.GuestAccess", b =>
                 {
                     b.Property<Guid>("Id")

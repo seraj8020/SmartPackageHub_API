@@ -17,9 +17,14 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.WindowStart).IsRequired();
             builder.Property(e => e.WindowEnd).IsRequired();
             builder.Property(e => e.Status).IsRequired().HasMaxLength(50);
+            builder.Property(e => e.SlotKind).IsRequired().HasMaxLength(20);
             builder.Property(e => e.Notes).HasMaxLength(500);
+            builder.Property(e => e.CreatedAtUtc).IsRequired();
+            builder.Property(e => e.CancelledAtUtc);
 
             builder.HasIndex(e => e.PackageId);
+            builder.HasIndex(e => new { e.PackageId, e.CreatedAtUtc })
+                .HasDatabaseName("IX_DeliverySlots_PackageId_CreatedAtUtc");
             builder.HasIndex(e => new { e.SocietyId, e.WindowStart, e.WindowEnd });
 
             builder.HasOne<Society>()

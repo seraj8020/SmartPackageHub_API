@@ -298,6 +298,12 @@ namespace HubManagement.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -308,6 +314,11 @@ namespace HubManagement.Infrastructure.Migrations
 
                     b.Property<Guid>("ResidentId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SlotKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<Guid>("SocietyId")
                         .HasColumnType("uuid");
@@ -326,6 +337,9 @@ namespace HubManagement.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PackageId");
+
+                    b.HasIndex("PackageId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_DeliverySlots_PackageId_CreatedAtUtc");
 
                     b.HasIndex("ResidentId");
 

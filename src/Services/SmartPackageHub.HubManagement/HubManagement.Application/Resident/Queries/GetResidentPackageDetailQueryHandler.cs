@@ -65,14 +65,21 @@ namespace HubManagement.Application.HubResidents.Queries
             if (package is null || package.ResidentId != resident.Id)
                 return null;
 
-            var slotRows = await _slots.ListAsync(
+            var allSlotRows = await _slots.ListAsync(
                     slot =>
                         slot.PackageId == package.Id &&
-                        slot.ResidentId == resident.Id &&
-                        slot.Status != DeliverySlotWindows.StatusCancelled,
+                        slot.ResidentId == resident.Id,
                     cancellationToken: default,
                     noTracking: true).ConfigureAwait(false);
-            var slot = slotRows.OrderByDescending(s => s.WindowStart).FirstOrDefault();
+            var configuredWindows = SocietyDeliverySlotWindowCatalog.GetActiveWindows(
+                _slotWindows,
+                resident.SocietyId);
+            var slot = allSlotRows
+                .Where(row => row.Status != DeliverySlotWindows.StatusCancelled)
+                .OrderByDescending(row => row.CreatedAtUtc)
+                .ThenByDescending(row => row.WindowStart)
+                .FirstOrDefault();
+            var scheduleHistory = DeliveryScheduleHistoryMapper.Map(allSlotRows, configuredWindows);
 
             var intake = (await _intakes.ListAsync(
                     i => i.PackageId == package.Id,
@@ -170,10 +177,11 @@ namespace HubManagement.Application.HubResidents.Queries
                 DeliverySlotLabel = slot == null
                     ? null
                     : DeliverySlotWindows.LabelFor(
-                        SocietyDeliverySlotWindowCatalog.GetActiveWindows(_slotWindows, resident.SocietyId),
+                        configuredWindows,
                         slot.WindowStart,
                         slot.WindowEnd),
                 PreferredDeliveryMethod = package.PreferredDeliveryMethod,
+                DeliveryScheduleHistory = scheduleHistory,
                 IsDamaged = isDamaged,
                 AuthorizedCollector = collector is null
                     ? null

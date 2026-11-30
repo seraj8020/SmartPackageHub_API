@@ -88,7 +88,12 @@ namespace HubManagement.Application.HubResidents.Queries
             var activeSlots = slotRows
                 .Where(slot => packageIds.Contains(slot.PackageId))
                 .GroupBy(slot => slot.PackageId)
-                .ToDictionary(group => group.Key, group => group.OrderByDescending(slot => slot.WindowStart).First());
+                .ToDictionary(
+                    group => group.Key,
+                    group => group
+                        .OrderByDescending(slot => slot.CreatedAtUtc)
+                        .ThenByDescending(slot => slot.WindowStart)
+                        .First());
 
             // Bool-only damage flag — never load note/photo bytes on the inbox list.
             var damagedByPackage = (await _intakes.ListAsync(

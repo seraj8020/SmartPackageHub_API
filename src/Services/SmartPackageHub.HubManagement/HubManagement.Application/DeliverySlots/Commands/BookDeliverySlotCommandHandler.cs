@@ -174,7 +174,9 @@ namespace HubManagement.Application.DeliverySlots.Commands
                 };
             }
 
-            // Replace default or previous booked window with the newly selected one.
+            // Replace default or previous booked window; cancelled rows stay as audit history.
+            var isReschedule = activeForPackage is not null &&
+                !DeliverySlotWindows.IsSystemDefault(activeForPackage.Status);
             if (activeForPackage is not null)
                 activeForPackage.Cancel();
 
@@ -197,7 +199,9 @@ namespace HubManagement.Application.DeliverySlots.Commands
             {
                 Found = true,
                 Succeeded = true,
-                Message = "Door delivery slot booked.",
+                Message = isReschedule
+                    ? "Door delivery schedule updated."
+                    : "Door delivery slot booked.",
                 Slot = Map(slot, package),
             };
         }

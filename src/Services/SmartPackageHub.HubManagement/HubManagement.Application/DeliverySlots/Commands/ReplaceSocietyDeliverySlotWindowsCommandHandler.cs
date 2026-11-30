@@ -44,38 +44,58 @@ namespace HubManagement.Application.DeliverySlots.Commands
             var existing = _windows
                 .FetchMulti(window => window.SocietyId == request.SocietyId)
                 .ToList();
-            foreach (var obsolete in existing)
-                _windows.Delete(obsolete);
-
+            var remaining = existing.ToList();
             var saved = new List<SocietyDeliverySlotWindow>();
+
             var ordered = inputs
                 .Select((item, index) => (Item: item, Index: index))
                 .OrderBy(row => row.Item.SortOrder)
                 .ThenBy(row => row.Index)
                 .ToList();
 
+            // Update in place where possible so UX_SocietyDeliverySlotWindows_SocietyId_Start_End
+            // is not violated when times stay the same (capacity/label-only edits).
             for (var i = 0; i < ordered.Count; i++)
             {
                 var item = ordered[i].Item;
                 var start = ParseTime(item.StartTime);
                 var end = ParseTime(item.EndTime);
                 var sortOrder = item.SortOrder >= 0 ? item.SortOrder : i;
+                var label = item.Label.Trim();
+
+                SocietyDeliverySlotWindow? match = null;
+                if (item.Id is Guid id && id != Guid.Empty)
+                    match = remaining.FirstOrDefault(window => window.Id == id);
+
+                match ??= remaining.FirstOrDefault(window =>
+                    window.StartTime == start && window.EndTime == end);
+
+                if (match is not null)
+                {
+                    remaining.Remove(match);
+                    match.Update(start, end, label, item.Capacity, item.IsDefault, sortOrder, item.IsActive);
+                    _windows.Update(match);
+                    saved.Add(match);
+                    continue;
+                }
+
                 var entity = SocietyDeliverySlotWindow.Create(
                     request.SocietyId,
                     start,
                     end,
-                    item.Label,
+                    label,
                     item.Capacity,
                     item.IsDefault,
                     sortOrder);
                 if (!item.IsActive)
-                {
-                    entity.Update(start, end, item.Label, item.Capacity, item.IsDefault, sortOrder, false);
-                }
+                    entity.Update(start, end, label, item.Capacity, item.IsDefault, sortOrder, false);
 
                 _windows.Insert(entity);
                 saved.Add(entity);
             }
+
+            foreach (var obsolete in remaining)
+                _windows.Delete(obsolete);
 
             await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -134,15 +154,10 @@ namespace HubManagement.Application.DeliverySlots.Commands
             if (string.IsNullOrWhiteSpace(value))
                 return false;
             var trimmed = value.Trim();
+            // Browsers may send HH:mm or HH:mm:ss from <input type="time">.
             return TimeOnly.TryParseExact(
                        trimmed,
-                       "HH:mm",
-                       CultureInfo.InvariantCulture,
-                       DateTimeStyles.None,
-                       out time)
-                   || TimeOnly.TryParseExact(
-                       trimmed,
-                       "H:mm",
+                       ["HH:mm", "H:mm", "HH:mm:ss", "H:mm:ss"],
                        CultureInfo.InvariantCulture,
                        DateTimeStyles.None,
                        out time)

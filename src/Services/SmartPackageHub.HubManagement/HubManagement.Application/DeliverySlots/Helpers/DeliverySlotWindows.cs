@@ -2,33 +2,37 @@ namespace HubManagement.Application.DeliverySlots.Helpers
 {
     internal static class DeliverySlotWindows
     {
-        public const int CapacityPerWindow = 5;
+        public const int FallbackCapacityPerWindow = 5;
         public const string StatusBooked = "booked";
         public const string StatusDefault = "default";
         public const string StatusCancelled = "cancelled";
 
-        /// <summary>System fallback when the resident does not pick a slot (6pm-9pm).</summary>
-        public static readonly (TimeSpan Start, TimeSpan End, string Label) DefaultWindow =
-            (TimeSpan.FromHours(18), TimeSpan.FromHours(21), "6-9");
+        /// <summary>Built-in fallback when a society has no configured windows yet.</summary>
+        public static readonly DeliverySlotWindowDefinition FallbackDefaultWindow =
+            new(TimeSpan.FromHours(18), TimeSpan.FromHours(21), "6-9", FallbackCapacityPerWindow, true);
 
-        public static readonly (TimeSpan Start, TimeSpan End, string Label)[] DayWindows =
+        public static readonly DeliverySlotWindowDefinition[] FallbackDayWindows =
         [
-            (TimeSpan.FromHours(9), TimeSpan.FromHours(12), "9-12"),
-            (TimeSpan.FromHours(12), TimeSpan.FromHours(15), "12-3"),
-            (TimeSpan.FromHours(15), TimeSpan.FromHours(18), "3-6"),
-            DefaultWindow,
+            new(TimeSpan.FromHours(9), TimeSpan.FromHours(12), "9-12", FallbackCapacityPerWindow, false),
+            new(TimeSpan.FromHours(12), TimeSpan.FromHours(15), "12-3", FallbackCapacityPerWindow, false),
+            new(TimeSpan.FromHours(15), TimeSpan.FromHours(18), "3-6", FallbackCapacityPerWindow, false),
+            FallbackDefaultWindow,
         ];
 
-        public static bool TryResolveWindow(DateTime windowStart, DateTime windowEnd, out string label)
+        public static bool TryResolveWindow(
+            IReadOnlyList<DeliverySlotWindowDefinition> windows,
+            DateTime windowStart,
+            DateTime windowEnd,
+            out DeliverySlotWindowDefinition matched)
         {
-            label = string.Empty;
+            matched = default;
             var start = windowStart.TimeOfDay;
             var end = windowEnd.TimeOfDay;
-            foreach (var window in DayWindows)
+            foreach (var window in windows)
             {
                 if (window.Start == start && window.End == end)
                 {
-                    label = window.Label;
+                    matched = window;
                     return true;
                 }
             }
@@ -37,17 +41,34 @@ namespace HubManagement.Application.DeliverySlots.Helpers
         }
 
         public static string LabelFor(DateTime windowStart, DateTime windowEnd) =>
-            TryResolveWindow(windowStart, windowEnd, out var label) ? label : $"{windowStart:HH:mm}-{windowEnd:HH:mm}";
+            LabelFor(null, windowStart, windowEnd);
 
-        /// <summary>
-        /// Current/next 6pm-9pm window in UTC (same convention as other delivery windows).
-        /// Today's 6-9 stays valid until 9pm; after that, roll to tomorrow.
-        /// </summary>
-        public static (DateTime Start, DateTime End) NextDefaultWindow(DateTime utcNow)
+        public static string LabelFor(
+            IReadOnlyList<DeliverySlotWindowDefinition>? windows,
+            DateTime windowStart,
+            DateTime windowEnd)
+        {
+            if (windows is not null &&
+                TryResolveWindow(windows, windowStart, windowEnd, out var matched))
+            {
+                return matched.Label;
+            }
+
+            // Fallback: match built-ins, else raw clock range.
+            if (TryResolveWindow(FallbackDayWindows, windowStart, windowEnd, out var fallback))
+                return fallback.Label;
+
+            return $"{windowStart:HH:mm}-{windowEnd:HH:mm}";
+        }
+
+        /// <summary>Current/next default window for the given default definition (UTC day convention).</summary>
+        public static (DateTime Start, DateTime End) NextDefaultWindow(
+            DateTime utcNow,
+            DeliverySlotWindowDefinition defaultWindow)
         {
             var day = DateTime.SpecifyKind(utcNow.Date, DateTimeKind.Utc);
-            var start = day.Add(DefaultWindow.Start);
-            var end = day.Add(DefaultWindow.End);
+            var start = day.Add(defaultWindow.Start);
+            var end = day.Add(defaultWindow.End);
             if (utcNow >= end)
             {
                 start = start.AddDays(1);
@@ -55,6 +76,15 @@ namespace HubManagement.Application.DeliverySlots.Helpers
             }
 
             return (start, end);
+        }
+
+        public static DeliverySlotWindowDefinition RequireDefault(
+            IReadOnlyList<DeliverySlotWindowDefinition> windows)
+        {
+            var configured = windows.FirstOrDefault(window => window.IsDefault);
+            if (configured.Label is { Length: > 0 })
+                return configured;
+            return FallbackDefaultWindow;
         }
 
         public static bool IsActiveStatus(string status) =>

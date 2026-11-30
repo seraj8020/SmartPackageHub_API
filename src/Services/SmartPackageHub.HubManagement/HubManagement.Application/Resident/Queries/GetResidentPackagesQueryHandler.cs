@@ -1,6 +1,7 @@
 using AutoMapper;
 using HubManagement.Application.DeliverySlots;
 using HubManagement.Application.DeliverySlots.Helpers;
+using HubManagement.Application.DeliverySlots.Services;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
@@ -22,6 +23,7 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<Package> _packages;
         private readonly IRepository<DeliverySlot> _slots;
+        private readonly IRepository<SocietyDeliverySlotWindow> _slotWindows;
         private readonly IRepository<PackageIntake> _intakes;
         private readonly IRepository<PackageImage> _images;
         private readonly IRepository<Shelf> _shelves;
@@ -33,6 +35,7 @@ namespace HubManagement.Application.HubResidents.Queries
             IRepository<Resident> residents,
             IRepository<Package> packages,
             IRepository<DeliverySlot> slots,
+            IRepository<SocietyDeliverySlotWindow> slotWindows,
             IRepository<PackageIntake> intakes,
             IRepository<PackageImage> images,
             IRepository<Shelf> shelves,
@@ -42,6 +45,7 @@ namespace HubManagement.Application.HubResidents.Queries
             _residents = residents;
             _packages = packages;
             _slots = slots;
+            _slotWindows = slotWindows;
             _intakes = intakes;
             _images = images;
             _shelves = shelves;
@@ -84,7 +88,12 @@ namespace HubManagement.Application.HubResidents.Queries
             var activeSlots = slotRows
                 .Where(slot => packageIds.Contains(slot.PackageId))
                 .GroupBy(slot => slot.PackageId)
-                .ToDictionary(group => group.Key, group => group.OrderByDescending(slot => slot.WindowStart).First());
+                .ToDictionary(
+                    group => group.Key,
+                    group => group
+                        .OrderByDescending(slot => slot.CreatedAtUtc)
+                        .ThenByDescending(slot => slot.WindowStart)
+                        .First());
 
             // Bool-only damage flag — never load note/photo bytes on the inbox list.
             var damagedByPackage = (await _intakes.ListAsync(
@@ -123,6 +132,10 @@ namespace HubManagement.Application.HubResidents.Queries
                     group => group.Key,
                     group => group.OrderByDescending(row => row.AuthorizedAtUtc).First());
 
+            var configuredWindows = SocietyDeliverySlotWindowCatalog.GetActiveWindows(
+                _slotWindows,
+                resident.SocietyId);
+
             return waiting
                 .OrderByDescending(p => p.RecievedAt)
                 .Select(p =>
@@ -156,7 +169,7 @@ namespace HubManagement.Application.HubResidents.Queries
                         DeliverySlotWindowEnd = slot?.WindowEnd,
                         DeliverySlotLabel = slot == null
                             ? null
-                            : DeliverySlotWindows.LabelFor(slot.WindowStart, slot.WindowEnd),
+                            : DeliverySlotWindows.LabelFor(configuredWindows, slot.WindowStart, slot.WindowEnd),
                         PreferredDeliveryMethod = p.PreferredDeliveryMethod,
                         IsDamaged = damagedByPackage.Contains(p.Id),
                         HasArrivalPhoto = arrivalPhotoPackageIds.Contains(p.Id),

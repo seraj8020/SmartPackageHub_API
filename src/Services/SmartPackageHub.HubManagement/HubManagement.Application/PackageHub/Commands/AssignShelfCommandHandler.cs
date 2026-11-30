@@ -33,6 +33,7 @@ namespace HubManagement.Application.PackageHub.Commands
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<OtpLog> _otpLogs;
         private readonly IRepository<DeliverySlot> _deliverySlots;
+        private readonly IRepository<SocietyDeliverySlotWindow> _slotWindows;
         private readonly IRepository<Notification> _notifications;
         private readonly IRepository<PackageImage> _images;
         private readonly IRepository<PackageCustodyHop> _custodyHops;
@@ -48,6 +49,7 @@ namespace HubManagement.Application.PackageHub.Commands
             IRepository<Resident> residents,
             IRepository<OtpLog> otpLogs,
             IRepository<DeliverySlot> deliverySlots,
+            IRepository<SocietyDeliverySlotWindow> slotWindows,
             IRepository<Notification> notifications,
             IRepository<PackageImage> images,
             IRepository<PackageCustodyHop> custodyHops,
@@ -63,6 +65,7 @@ namespace HubManagement.Application.PackageHub.Commands
             _residents = residents;
             _otpLogs = otpLogs;
             _deliverySlots = deliverySlots;
+            _slotWindows = slotWindows;
             _notifications = notifications;
             _images = images;
             _custodyHops = custodyHops;
@@ -247,12 +250,16 @@ namespace HubManagement.Application.PackageHub.Commands
                 .GroupBy(slot => slot.PackageId)
                 .ToDictionary(group => group.Key, group => group.First());
 
+            var configured = SocietyDeliverySlotWindowCatalog.GetActiveWindows(_slotWindows, package.SocietyId);
+            var defaultWindow = DeliverySlotWindows.RequireDefault(configured);
+
             DefaultDeliverySlotService.EnsureDefaultForPackage(
                 _deliverySlots,
                 package,
                 resident.Id,
                 DateTime.UtcNow,
-                activeByPackage);
+                activeByPackage,
+                defaultWindow);
         }
 
         private Task<ConfirmIntakeResponse> MapReceiptAsync(

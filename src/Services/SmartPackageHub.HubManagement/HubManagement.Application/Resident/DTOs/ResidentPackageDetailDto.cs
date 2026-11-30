@@ -1,3 +1,5 @@
+using HubManagement.Application.DeliverySlots.DTOs;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
     /// <summary>
@@ -22,6 +24,11 @@ namespace HubManagement.Application.HubResidents.DTOs
         public DateTime? DeliverySlotWindowStart { get; set; }
         public DateTime? DeliverySlotWindowEnd { get; set; }
         public string? PreferredDeliveryMethod { get; set; }
+
+        /// <summary>Chronological door-schedule changes retained for this package.</summary>
+        public IReadOnlyList<DeliveryScheduleHistoryItemDto> DeliveryScheduleHistory { get; set; } =
+            Array.Empty<DeliveryScheduleHistoryItemDto>();
+
         public bool IsDamaged { get; set; }
 
         public AuthorizedCollectorDto? AuthorizedCollector { get; set; }

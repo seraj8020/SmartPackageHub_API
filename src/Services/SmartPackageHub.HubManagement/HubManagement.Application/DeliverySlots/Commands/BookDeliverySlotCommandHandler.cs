@@ -1,11 +1,12 @@
 using HubManagement.Application.DeliverySlots.DTOs;
+using HubManagement.Application.DeliverySlots.Helpers;
+using HubManagement.Application.DeliverySlots.Services;
+using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
 using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
-using HubManagement.Application.DeliverySlots.Helpers;
-using HubManagement.Application.HubResidents.Services;
 
 namespace HubManagement.Application.DeliverySlots.Commands
 {
@@ -26,6 +27,7 @@ namespace HubManagement.Application.DeliverySlots.Commands
 
         private readonly IRepository<Package> _packages;
         private readonly IRepository<DeliverySlot> _slots;
+        private readonly IRepository<SocietyDeliverySlotWindow> _windows;
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<VacationHold> _vacationHolds;
         private readonly ILogger<BookDeliverySlotCommandHandler> _logger;
@@ -33,6 +35,7 @@ namespace HubManagement.Application.DeliverySlots.Commands
         public BookDeliverySlotCommandHandler(
             IRepository<Package> packages,
             IRepository<DeliverySlot> slots,
+            IRepository<SocietyDeliverySlotWindow> windows,
             IRepository<Resident> residents,
             IRepository<VacationHold> vacationHolds,
             ILogger<BookDeliverySlotCommandHandler> logger,
@@ -40,6 +43,7 @@ namespace HubManagement.Application.DeliverySlots.Commands
         {
             _packages = packages;
             _slots = slots;
+            _windows = windows;
             _residents = residents;
             _vacationHolds = vacationHolds;
             _logger = logger;
@@ -86,25 +90,32 @@ namespace HubManagement.Application.DeliverySlots.Commands
             BookDeliverySlotRequest request,
             CancellationToken cancellationToken)
         {
-            if (!DeliverySlotWindows.TryResolveWindow(request.WindowStart, request.WindowEnd, out _))
+            var configured = SocietyDeliverySlotWindowCatalog.GetActiveWindows(_windows, request.SocietyId);
+            if (!DeliverySlotWindows.TryResolveWindow(
+                    configured,
+                    request.WindowStart,
+                    request.WindowEnd,
+                    out var matchedWindow))
             {
+                var labels = string.Join(", ", configured.Where(window => !window.IsDefault).Select(window => window.Label));
                 return new BookDeliverySlotResult
                 {
                     Found = true,
                     Succeeded = false,
-                    Message = "Choose a valid delivery window (9-12, 12-3, or 3-6).",
+                    Message = labels.Length > 0
+                        ? $"Choose a valid delivery window ({labels})."
+                        : "Choose a valid delivery window.",
                 };
             }
 
-            // 6–9 is the system default already set at shelving — residents change away from it.
-            if (request.WindowStart.TimeOfDay == DeliverySlotWindows.DefaultWindow.Start &&
-                request.WindowEnd.TimeOfDay == DeliverySlotWindows.DefaultWindow.End)
+            // Society default is already set at shelving — residents change away from it.
+            if (matchedWindow.IsDefault)
             {
                 return new BookDeliverySlotResult
                 {
                     Found = true,
                     Succeeded = false,
-                    Message = "6-9 is already the default door window. Choose 9-12, 12-3, or 3-6 to change it.",
+                    Message = $"{matchedWindow.Label} is already the default door window. Choose another window to change it.",
                 };
             }
 
@@ -118,14 +129,20 @@ namespace HubManagement.Application.DeliverySlots.Commands
                     slot.Status != DeliverySlotWindows.StatusCancelled)
                 .FirstOrDefault();
 
-            if (activeForPackage != null && !DeliverySlotWindows.IsSystemDefault(activeForPackage.Status))
+            // Idempotent: already on this window.
+            if (activeForPackage is not null &&
+                !DeliverySlotWindows.IsSystemDefault(activeForPackage.Status) &&
+                activeForPackage.WindowStart == request.WindowStart &&
+                activeForPackage.WindowEnd == request.WindowEnd)
             {
+                package.SetPreferredDeliveryMethod("DoorDelivery");
+                _packages.Update(package);
+                await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new BookDeliverySlotResult
                 {
                     Found = true,
-                    Conflict = true,
-                    Succeeded = false,
-                    Message = "A delivery slot is already booked for this package.",
+                    Succeeded = true,
+                    Message = "Door delivery slot already booked for this window.",
                     Slot = Map(activeForPackage, package),
                 };
             }
@@ -133,6 +150,7 @@ namespace HubManagement.Application.DeliverySlots.Commands
             var dayStart = request.WindowStart.Date;
             var dayEnd = dayStart.AddDays(1);
             // Keep the predicate EF-translatable (no IsSystemDefault() call in the expression tree).
+            // Exclude this package's current booking so residents can change windows freely.
             var bookedInWindow = _slots
                 .FetchMulti(slot =>
                     slot.SocietyId == request.SocietyId &&
@@ -141,11 +159,11 @@ namespace HubManagement.Application.DeliverySlots.Commands
                     slot.WindowStart >= dayStart &&
                     slot.WindowStart < dayEnd &&
                     slot.WindowStart == request.WindowStart &&
-                    slot.WindowEnd == request.WindowEnd)
-                .AsEnumerable()
-                .Count(slot => activeForPackage == null || slot.Id != activeForPackage.Id);
+                    slot.WindowEnd == request.WindowEnd &&
+                    slot.PackageId != request.PackageId)
+                .Count();
 
-            if (bookedInWindow >= DeliverySlotWindows.CapacityPerWindow)
+            if (bookedInWindow >= matchedWindow.Capacity)
             {
                 return new BookDeliverySlotResult
                 {
@@ -156,7 +174,10 @@ namespace HubManagement.Application.DeliverySlots.Commands
                 };
             }
 
-            if (activeForPackage != null && DeliverySlotWindows.IsSystemDefault(activeForPackage.Status))
+            // Replace default or previous booked window; cancelled rows stay as audit history.
+            var isReschedule = activeForPackage is not null &&
+                !DeliverySlotWindows.IsSystemDefault(activeForPackage.Status);
+            if (activeForPackage is not null)
                 activeForPackage.Cancel();
 
             var slot = DeliverySlot.Create(
@@ -178,7 +199,9 @@ namespace HubManagement.Application.DeliverySlots.Commands
             {
                 Found = true,
                 Succeeded = true,
-                Message = "Door delivery slot booked.",
+                Message = isReschedule
+                    ? "Door delivery schedule updated."
+                    : "Door delivery slot booked.",
                 Slot = Map(slot, package),
             };
         }

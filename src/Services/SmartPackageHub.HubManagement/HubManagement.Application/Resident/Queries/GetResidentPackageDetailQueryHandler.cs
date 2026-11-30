@@ -1,6 +1,8 @@
 using AutoMapper;
 using HubManagement.Application.DeliverySlots;
+using HubManagement.Application.DeliverySlots.DTOs;
 using HubManagement.Application.DeliverySlots.Helpers;
+using HubManagement.Application.DeliverySlots.Services;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
@@ -16,6 +18,7 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<Package> _packages;
         private readonly IRepository<DeliverySlot> _slots;
+        private readonly IRepository<SocietyDeliverySlotWindow> _slotWindows;
         private readonly IRepository<PackageIntake> _intakes;
         private readonly IRepository<PackageReturn> _returns;
         private readonly IRepository<PackageReturnImage> _returnImages;
@@ -29,6 +32,7 @@ namespace HubManagement.Application.HubResidents.Queries
             IRepository<Resident> residents,
             IRepository<Package> packages,
             IRepository<DeliverySlot> slots,
+            IRepository<SocietyDeliverySlotWindow> slotWindows,
             IRepository<PackageIntake> intakes,
             IRepository<PackageReturn> returns,
             IRepository<PackageReturnImage> returnImages,
@@ -40,6 +44,7 @@ namespace HubManagement.Application.HubResidents.Queries
             _residents = residents;
             _packages = packages;
             _slots = slots;
+            _slotWindows = slotWindows;
             _intakes = intakes;
             _returns = returns;
             _returnImages = returnImages;
@@ -61,92 +66,152 @@ namespace HubManagement.Application.HubResidents.Queries
             if (package is null || package.ResidentId != resident.Id)
                 return null;
 
-            var slotRows = await _slots.ListAsync(
-                    slot =>
-                        slot.PackageId == package.Id &&
-                        slot.ResidentId == resident.Id &&
-                        slot.Status != DeliverySlotWindows.StatusCancelled,
-                    cancellationToken: default,
-                    noTracking: true).ConfigureAwait(false);
-            var slot = slotRows.OrderByDescending(s => s.WindowStart).FirstOrDefault();
-
-            var intake = (await _intakes.ListAsync(
-                    i => i.PackageId == package.Id,
-                    cancellationToken: default,
-                    noTracking: true).ConfigureAwait(false))
-                .OrderByDescending(i => i.ScannedAt)
-                .FirstOrDefault();
-
-            HubArrivalPhotoDto? arrivalPhoto = null;
-            try
-            {
-                var arrivalImage = ResidentArrivalPhotoLookup.FindForPackage(_images, package.Id);
-                if (arrivalImage is not null)
-                {
-                    var (arrivalUrl, arrivalExpires) = await ResidentArrivalPhotoUrls.ResolveAsync(
-                            _photos,
-                            resident.Id,
-                            package.Id,
-                            arrivalImage.StorageKey).ConfigureAwait(false);
-                    arrivalPhoto = new HubArrivalPhotoDto
-                    {
-                        ArrivalPhotoUrl = arrivalUrl,
-                        ArrivalPhotoExpiresAtUtc = arrivalExpires,
-                    };
-                }
-            }
-#pragma warning disable CA1031 // Detail payload must still return when photo URL resolution fails.
-            catch
-#pragma warning restore CA1031
-            {
-                arrivalPhoto = null;
-            }
-
-            HubIntakeDamageNoteDto? hubNote = null;
-            var isDamaged = intake?.IsDamaged == true;
-            if (isDamaged && intake is not null)
-            {
-                var (url, expires) = await ResidentDamagePhotoUrls.ResolveAsync(
-                        _photos,
-                        resident.Id,
-                        package.Id,
-                        intake.DamageImagePath).ConfigureAwait(false);
-
-                hubNote = new HubIntakeDamageNoteDto
-                {
-                    DamageNote = intake.DamageNote,
-                    DamagePhotoUrl = url,
-                    DamagePhotoExpiresAtUtc = expires,
-                };
-            }
-
-            ResidentReturnRequestDto? yourReturn = null;
-            var packageReturn = ResidentReturnRequestBuilder.FindForPackage(
-                _returns,
-                package.Id,
-                resident.Id);
-            if (packageReturn is not null)
-            {
-                var returnPhotos = _returnImages
-                    .FetchMulti(i => i.ReturnId == packageReturn.Id, noTracking: true)
-                    .ToList();
-                yourReturn = await ResidentReturnRequestBuilder.ToDtoAsync(
-                        packageReturn,
-                        returnPhotos,
-                        _photos,
-                        resident.Id)
-                    .ConfigureAwait(false);
-            }
+            var (slot, scheduleHistory, configuredWindows) = await LoadScheduleAsync(package, resident)
+                .ConfigureAwait(false);
+            var intake = await LoadLatestIntakeAsync(package.Id).ConfigureAwait(false);
+            var arrivalPhoto = await TryResolveArrivalPhotoAsync(resident.Id, package.Id).ConfigureAwait(false);
+            var (isDamaged, hubNote) = await ResolveDamageAsync(resident.Id, package.Id, intake)
+                .ConfigureAwait(false);
+            var yourReturn = await ResolveReturnAsync(resident.Id, package.Id).ConfigureAwait(false);
 
             Shelf? shelf = null;
             if (package.ShelfId.HasValue)
                 shelf = await _shelves.GetByIdAsync(package.ShelfId.Value).ConfigureAwait(false);
 
-            var now = DateTime.UtcNow;
-            var collector = await PackageHoldLookup.FindActiveCollectorAsync(_collectors, package.Id, now)
+            var collector = await PackageHoldLookup
+                .FindActiveCollectorAsync(_collectors, package.Id, DateTime.UtcNow)
                 .ConfigureAwait(false);
 
-            return new ResidentPackageDetailDto
+            return MapDetail(
+                package,
+                slot,
+                configuredWindows,
+                scheduleHistory,
+                isDamaged,
+                arrivalPhoto,
+                hubNote,
+                yourReturn,
+                shelf,
+                collector);
+        }
+
+        private async Task<(
+            DeliverySlot? Slot,
+            IReadOnlyList<DeliveryScheduleHistoryItemDto> History,
+            IReadOnlyList<DeliverySlotWindowDefinition> Windows)> LoadScheduleAsync(
+            Package package,
+            Resident resident)
+        {
+            var allSlotRows = await _slots.ListAsync(
+                    slot =>
+                        slot.PackageId == package.Id &&
+                        slot.ResidentId == resident.Id,
+                    cancellationToken: default,
+                    noTracking: true).ConfigureAwait(false);
+            var configuredWindows = SocietyDeliverySlotWindowCatalog.GetActiveWindows(
+                _slotWindows,
+                resident.SocietyId);
+            var slot = allSlotRows
+                .Where(row => !string.Equals(
+                    row.Status,
+                    DeliverySlotWindows.StatusCancelled,
+                    StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(row => row.CreatedAtUtc)
+                .ThenByDescending(row => row.WindowStart)
+                .FirstOrDefault();
+            var scheduleHistory = DeliveryScheduleHistoryMapper.Map(allSlotRows, configuredWindows);
+            return (slot, scheduleHistory, configuredWindows);
+        }
+
+        private async Task<PackageIntake?> LoadLatestIntakeAsync(Guid packageId)
+        {
+            return (await _intakes.ListAsync(
+                    intake => intake.PackageId == packageId,
+                    cancellationToken: default,
+                    noTracking: true).ConfigureAwait(false))
+                .OrderByDescending(intake => intake.ScannedAt)
+                .FirstOrDefault();
+        }
+
+        private async Task<HubArrivalPhotoDto?> TryResolveArrivalPhotoAsync(Guid residentId, Guid packageId)
+        {
+            try
+            {
+                var arrivalImage = ResidentArrivalPhotoLookup.FindForPackage(_images, packageId);
+                if (arrivalImage is null)
+                    return null;
+
+                var (arrivalUrl, arrivalExpires) = await ResidentArrivalPhotoUrls.ResolveAsync(
+                        _photos,
+                        residentId,
+                        packageId,
+                        arrivalImage.StorageKey).ConfigureAwait(false);
+                return new HubArrivalPhotoDto
+                {
+                    ArrivalPhotoUrl = arrivalUrl,
+                    ArrivalPhotoExpiresAtUtc = arrivalExpires,
+                };
+            }
+#pragma warning disable CA1031 // Detail payload must still return when photo URL resolution fails.
+            catch
+#pragma warning restore CA1031
+            {
+                return null;
+            }
+        }
+
+        private async Task<(bool IsDamaged, HubIntakeDamageNoteDto? HubNote)> ResolveDamageAsync(
+            Guid residentId,
+            Guid packageId,
+            PackageIntake? intake)
+        {
+            var isDamaged = intake?.IsDamaged == true;
+            if (!isDamaged || intake is null)
+                return (isDamaged, null);
+
+            var (url, expires) = await ResidentDamagePhotoUrls.ResolveAsync(
+                    _photos,
+                    residentId,
+                    packageId,
+                    intake.DamageImagePath).ConfigureAwait(false);
+
+            return (true, new HubIntakeDamageNoteDto
+            {
+                DamageNote = intake.DamageNote,
+                DamagePhotoUrl = url,
+                DamagePhotoExpiresAtUtc = expires,
+            });
+        }
+
+        private async Task<ResidentReturnRequestDto?> ResolveReturnAsync(Guid residentId, Guid packageId)
+        {
+            var packageReturn = ResidentReturnRequestBuilder.FindForPackage(_returns, packageId, residentId);
+            if (packageReturn is null)
+                return null;
+
+            var returnPhotos = _returnImages
+                .FetchMulti(image => image.ReturnId == packageReturn.Id, noTracking: true)
+                .ToList();
+            return await ResidentReturnRequestBuilder.ToDtoAsync(
+                    packageReturn,
+                    returnPhotos,
+                    _photos,
+                    residentId)
+                .ConfigureAwait(false);
+        }
+
+        private static ResidentPackageDetailDto MapDetail(
+            Package package,
+            DeliverySlot? slot,
+            IReadOnlyList<DeliverySlotWindowDefinition> configuredWindows,
+            IReadOnlyList<DeliveryScheduleHistoryItemDto> scheduleHistory,
+            bool isDamaged,
+            HubArrivalPhotoDto? arrivalPhoto,
+            HubIntakeDamageNoteDto? hubNote,
+            ResidentReturnRequestDto? yourReturn,
+            Shelf? shelf,
+            AuthorizedCollector? collector) =>
+            new()
             {
                 Id = package.Id,
                 TrackingNumber = package.SphTrackingNumber.Value,
@@ -165,8 +230,12 @@ namespace HubManagement.Application.HubResidents.Queries
                 DeliverySlotWindowEnd = slot?.WindowEnd,
                 DeliverySlotLabel = slot == null
                     ? null
-                    : DeliverySlotWindows.LabelFor(slot.WindowStart, slot.WindowEnd),
+                    : DeliverySlotWindows.LabelFor(
+                        configuredWindows,
+                        slot.WindowStart,
+                        slot.WindowEnd),
                 PreferredDeliveryMethod = package.PreferredDeliveryMethod,
+                DeliveryScheduleHistory = scheduleHistory,
                 IsDamaged = isDamaged,
                 AuthorizedCollector = collector is null
                     ? null
@@ -181,6 +250,5 @@ namespace HubManagement.Application.HubResidents.Queries
                 HubIntakeNote = hubNote,
                 YourReturnRequest = yourReturn,
             };
-        }
     }
 }

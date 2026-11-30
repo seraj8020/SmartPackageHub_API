@@ -4,16 +4,24 @@ namespace HubManagement.Core.Hubs.Entities
 {
     /// <summary>
     /// Booked door-delivery time window for a package (separate from completed Delivery).
+    /// Cancelled rows are retained as schedule-change audit history.
     /// </summary>
     public sealed class DeliverySlot : EntityBase, IAggregateRoot
     {
+        public const string KindDefault = "default";
+        public const string KindBooked = "booked";
+
         public Guid SocietyId { get; private set; }
         public Guid ResidentId { get; private set; }
         public Guid PackageId { get; private set; }
         public DateTime WindowStart { get; private set; }
         public DateTime WindowEnd { get; private set; }
         public string Status { get; private set; }
+        /// <summary>Immutable kind (`default` / `booked`) retained after cancel for audit.</summary>
+        public string SlotKind { get; private set; }
         public string Notes { get; private set; }
+        public DateTime CreatedAtUtc { get; private set; }
+        public DateTime? CancelledAtUtc { get; private set; }
 
         private DeliverySlot(
             Guid societyId,
@@ -22,7 +30,9 @@ namespace HubManagement.Core.Hubs.Entities
             DateTime windowStart,
             DateTime windowEnd,
             string status,
-            string notes)
+            string slotKind,
+            string notes,
+            DateTime createdAtUtc)
         {
             SocietyId = societyId;
             ResidentId = residentId;
@@ -30,7 +40,9 @@ namespace HubManagement.Core.Hubs.Entities
             WindowStart = windowStart;
             WindowEnd = windowEnd;
             Status = status;
+            SlotKind = slotKind;
             Notes = notes;
+            CreatedAtUtc = createdAtUtc;
         }
 
         public static DeliverySlot Create(
@@ -51,19 +63,30 @@ namespace HubManagement.Core.Hubs.Entities
             if (windowStart >= windowEnd)
                 throw new ArgumentException("Window start must be before window end.", nameof(windowStart));
 
+            var normalizedStatus = string.IsNullOrWhiteSpace(status) ? KindBooked : status.Trim();
+            var kind = string.Equals(normalizedStatus, KindDefault, StringComparison.OrdinalIgnoreCase)
+                ? KindDefault
+                : KindBooked;
+
             return new DeliverySlot(
                 societyId,
                 residentId,
                 packageId,
                 windowStart,
                 windowEnd,
-                string.IsNullOrWhiteSpace(status) ? "booked" : status.Trim(),
-                notes?.Trim() ?? string.Empty);
+                normalizedStatus,
+                kind,
+                notes?.Trim() ?? string.Empty,
+                DateTime.UtcNow);
         }
 
         public void Cancel()
         {
+            if (string.Equals(Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                return;
+
             Status = "cancelled";
+            CancelledAtUtc = DateTime.UtcNow;
         }
 
         /// <summary>Moves a system-default window forward (e.g. next 6–9 while package stays at hub).</summary>

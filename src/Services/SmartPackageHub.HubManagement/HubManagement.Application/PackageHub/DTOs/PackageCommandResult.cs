@@ -6,5 +6,6 @@ namespace HubManagement.Application.PackageHub.DTOs
         bool Succeeded,
         string Message,
         PackageDetailsDto? Package,
-        bool Forbidden = false);
+        bool Forbidden = false,
+        string? ShelfCode = null);
 }

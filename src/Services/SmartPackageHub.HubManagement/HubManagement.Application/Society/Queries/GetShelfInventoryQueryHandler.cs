@@ -27,7 +27,7 @@ namespace HubManagement.Application.Societies.Queries
                 return null;
 
             var shelves = await _shelves.ListAsync(shelf => shelf.SocietyId == request.SocietyId, noTracking: true).ConfigureAwait(false);
-            // Occupancy = Shelved + Dispatched (reserved while out for door) + ReturnShelved.
+            // Occupancy = Shelved + ReturnShelved. Dispatched frees the slot while out for door.
             var packages = await _packages.ListAsync(package =>
                 package.SocietyId == request.SocietyId &&
                 package.ShelfId != null,
@@ -50,6 +50,7 @@ namespace HubManagement.Application.Societies.Queries
                     PackageCount = stored.Count,
                     IsFull = shelf.Capacity > 0 && stored.Count >= shelf.Capacity,
                     IsColdStorage = shelf.IsColdStorage,
+                    IsReturnShelf = shelf.IsReturnShelf,
                     Packages = stored.Select(package => new ShelfInventoryPackageDto
                     {
                         Id = package.Id,

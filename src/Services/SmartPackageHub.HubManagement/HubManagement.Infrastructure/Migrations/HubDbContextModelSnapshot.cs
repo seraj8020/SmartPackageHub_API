@@ -1274,6 +1274,11 @@ namespace HubManagement.Infrastructure.Migrations
                     b.Property<bool>("IsColdStorage")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsReturnShelf")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("SocietyId")
                         .HasColumnType("uuid");
 

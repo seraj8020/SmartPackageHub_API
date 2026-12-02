@@ -1,6 +1,6 @@
 namespace HubManagement.Application.Societies.DTOs
 {
-    /// <summary>Current Shelved + ReturnShelved occupancy for one physical shelf (excludes Dispatched / Delivered).</summary>
+    /// <summary>Current Shelved + ReturnShelved occupancy (excludes Dispatched / Delivered).</summary>
     public sealed class ShelfInventoryDto
     {
         public Guid Id { get; set; }
@@ -12,6 +12,7 @@ namespace HubManagement.Application.Societies.DTOs
         public int PackageCount { get; set; }
         public bool IsFull { get; set; }
         public bool IsColdStorage { get; set; }
+        public bool IsReturnShelf { get; set; }
         public IReadOnlyList<ShelfInventoryPackageDto> Packages { get; init; } = Array.Empty<ShelfInventoryPackageDto>();
     }
     

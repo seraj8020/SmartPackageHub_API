@@ -1,3 +1,5 @@
+using HubManagement.Application.Intake.Converters;
+using HubManagement.Application.Intake.Helpers;
 using HubManagement.Application.PackageHub.DTOs;
 using HubManagement.Application.PackageHub.Services;
 using HubManagement.Core.Hubs.Entities;
@@ -9,17 +11,17 @@ using SmartPackageHub.Applications.Abstractions.Repositories;
 namespace HubManagement.Application.PackageHub.Commands
 {
     /// <summary>
-    /// Resident unavailable at door: staff returns package to hub.
-    /// Slot stays reserved (same ShelfId); status returns to Shelved.
+    /// Resident unavailable at door: return package to hub on the previous intake slot
+    /// when still free, or on another free intake slot when staff picks / system suggests one.
     /// </summary>
     public sealed class ReShelveAfterFailedDeliveryCommandHandler
         : CreateCommandHandler<ReShelveAfterFailedDeliveryCommand, PackageCommandResult>
     {
-        private static readonly Action<ILogger, Guid, Exception?> LogReShelved =
-            LoggerMessage.Define<Guid>(
+        private static readonly Action<ILogger, Guid, string, Exception?> LogReShelved =
+            LoggerMessage.Define<Guid, string>(
                 LogLevel.Information,
                 new EventId(1, nameof(ReShelveAfterFailedDeliveryCommandHandler)),
-                "Re-shelved package {PackageId} after failed door delivery");
+                "Re-shelved package {PackageId} at {ShelfCode} after failed door delivery");
 
         private readonly IRepository<Package> _packages;
         private readonly IRepository<Shelf> _shelves;
@@ -64,21 +66,20 @@ namespace HubManagement.Application.PackageHub.Commands
                     true, true, false, "Only dispatched packages can be returned to the shelf after a failed delivery.", null);
             }
 
-            if (package.ShelfId is not Guid shelfId)
+            var resolved = ResolveIntakeSlot(package, request.Request?.ShelfCode);
+            if (resolved.Error is not null)
             {
                 return new PackageCommandResult(
-                    true, false, false, "Package has no shelf slot to restore. Assign a slot before re-shelving.", null);
+                    true, resolved.Conflict, false, resolved.Error, null);
             }
 
-            var shelf = await _shelves.GetByIdAsync(shelfId).ConfigureAwait(false);
-            if (shelf is null)
-            {
-                return new PackageCommandResult(
-                    true, false, false, "The assigned shelf slot no longer exists.", null);
-            }
+            var shelf = resolved.Shelf!;
+            var previousCode = resolved.PreviousCode;
 
             try
             {
+                if (package.ShelfId != shelf.Id)
+                    package.AssignShelf(shelf.Id);
                 package.ReShelveAfterFailedDelivery();
             }
             catch (InvalidOperationException ex)
@@ -86,11 +87,115 @@ namespace HubManagement.Application.PackageHub.Commands
                 return new PackageCommandResult(true, false, false, ex.Message, null);
             }
 
+            await RecordReturnedCustodyAsync(package, shelf, previousCode, cancellationToken).ConfigureAwait(false);
+            await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            LogReShelved(_logger, package.Id, shelf.Code, null);
+
+            var message = BuildMessage(shelf.Code, previousCode, resolved.WasSuggested);
+            return new PackageCommandResult(true, false, true, message, null, ShelfCode: shelf.Code);
+        }
+
+        private (Shelf? Shelf, string? PreviousCode, bool WasSuggested, string? Error, bool Conflict) ResolveIntakeSlot(
+            Package package,
+            string? requestedShelfCode)
+        {
+            var societyShelves = _shelves.FetchMulti(s => s.SocietyId == package.SocietyId).ToList();
+            var intakeShelves = societyShelves.Where(s => !s.IsReturnShelf).ToList();
+            var societyPackages = _packages.FetchMulti(p => p.SocietyId == package.SocietyId).ToList();
+            // Dispatched package does not occupy; exclude it anyway if status ever counts.
+            var occupancyPackages = societyPackages.Where(p => p.Id != package.Id).ToList();
+
+            Shelf? previous = package.ShelfId is Guid previousId
+                ? societyShelves.FirstOrDefault(s => s.Id == previousId)
+                : null;
+            var previousCode = previous?.Code;
+
+            var requestedCode = IntakeText.Clean(requestedShelfCode, 50);
+            Shelf? shelf = null;
+            var wasSuggested = false;
+
+            if (requestedCode is not null)
+            {
+                shelf = societyShelves.FirstOrDefault(s =>
+                    string.Equals(s.Code, requestedCode, StringComparison.OrdinalIgnoreCase));
+                if (shelf is null)
+                    return (null, previousCode, false, $"Shelf slot '{requestedCode}' was not found.", false);
+                if (shelf.IsReturnShelf)
+                {
+                    return (null, previousCode, false,
+                        $"Slot {shelf.Code} is a return shelf. Use an intake shelf for this package.",
+                        false);
+                }
+            }
+            else if (previous is not null &&
+                     !previous.IsReturnShelf &&
+                     !ShelfOccupancy.IsFull(previous, occupancyPackages) &&
+                     TowerAllows(previous, package))
+            {
+                shelf = previous;
+            }
+            else
+            {
+                wasSuggested = true;
+                shelf = ShelfSuggester.Suggest(
+                    intakeShelves,
+                    occupancyPackages,
+                    package.SocietyId,
+                    package.IsColdStorage,
+                    package.TowerWing,
+                    forReturnShelf: false);
+            }
+
+            if (shelf is not null && !TowerAllows(shelf, package))
+            {
+                return (null, previousCode, false,
+                    $"Slot {shelf.Code} belongs to tower {shelf.TowerOrWing}, not resident tower {package.TowerWing}.",
+                    false);
+            }
+
+            if (shelf is not null && ShelfOccupancy.IsFull(shelf, occupancyPackages))
+            {
+                wasSuggested = true;
+                shelf = ShelfSuggester.Suggest(
+                    intakeShelves,
+                    occupancyPackages,
+                    package.SocietyId,
+                    package.IsColdStorage,
+                    package.TowerWing,
+                    forReturnShelf: false);
+            }
+
+            if (shelf is null || ShelfOccupancy.IsFull(shelf, occupancyPackages))
+            {
+                return (null, previousCode, wasSuggested,
+                    "No free intake shelf slots are available. Add slots or free an occupied slot.",
+                    true);
+            }
+
+            return (shelf, previousCode, wasSuggested, null, false);
+        }
+
+        private static bool TowerAllows(Shelf shelf, Package package) =>
+            shelf.IsColdStorage ||
+            string.IsNullOrWhiteSpace(package.TowerWing) ||
+            ResidentMatcher.TowerEquals(shelf.TowerOrWing, package.TowerWing);
+
+        private async Task RecordReturnedCustodyAsync(
+            Package package,
+            Shelf shelf,
+            string? previousCode,
+            CancellationToken cancellationToken)
+        {
             var fromZone = PackageCustodyRecorder.LatestZone(_custodyHops, package.Id)
                 ?? PackageCustodyRecorder.DoorZone(package.TowerWing, package.FlatNumber.Value);
             var staffName = await PackageCustodyRecorder
                 .ResolveUsernameAsync(_users, package.StaffUserId, cancellationToken)
                 .ConfigureAwait(false);
+
+            var notes = string.IsNullOrWhiteSpace(previousCode) ||
+                        string.Equals(previousCode, shelf.Code, StringComparison.OrdinalIgnoreCase)
+                ? "Resident unavailable — returned to hub shelf slot"
+                : $"Resident unavailable — moved from {previousCode} to {shelf.Code}";
 
             PackageCustodyRecorder.Insert(
                 _custodyHops,
@@ -103,17 +208,25 @@ namespace HubManagement.Application.PackageHub.Commands
                 locationLabel: shelf.Code,
                 staffUserId: package.StaffUserId,
                 staffUsername: staffName,
-                notes: "Resident unavailable — returned to hub shelf slot");
+                notes: notes);
+        }
 
-            await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
-            LogReShelved(_logger, package.Id, null);
+        private static string BuildMessage(string shelfCode, string? previousCode, bool wasSuggested)
+        {
+            if (wasSuggested &&
+                !string.IsNullOrWhiteSpace(previousCode) &&
+                !string.Equals(previousCode, shelfCode, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"Previous slot {previousCode} was unavailable. Package returned to hub slot {shelfCode}.";
+            }
 
-            return new PackageCommandResult(
-                true,
-                false,
-                true,
-                $"Package returned to hub slot {shelf.Code}. Slot remains reserved.",
-                null);
+            if (!string.IsNullOrWhiteSpace(previousCode) &&
+                !string.Equals(previousCode, shelfCode, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"Package returned to hub slot {shelfCode} (was {previousCode}).";
+            }
+
+            return $"Package returned to hub slot {shelfCode}.";
         }
     }
 }

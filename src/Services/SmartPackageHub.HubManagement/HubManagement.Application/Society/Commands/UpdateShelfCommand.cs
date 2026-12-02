@@ -12,5 +12,6 @@ namespace HubManagement.Application.Societies.Commands
         int Capacity,
         string Zone,
         string Aisle,
-        int Tier) : IUpdateCommand<ShelfCommandResult>;
+        int Tier,
+        bool IsReturnShelf = false) : IUpdateCommand<ShelfCommandResult>;
 }

@@ -16,6 +16,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.Code).IsRequired().HasMaxLength(50);
             builder.Property(p => p.TowerOrWing).HasMaxLength(100);
             builder.Property(p => p.IsColdStorage).IsRequired();
+            builder.Property(p => p.IsReturnShelf).IsRequired().HasDefaultValue(false);
             builder.Property(p => p.Capacity).IsRequired();
 
             // Business rule from SPH-45: shelf code is unique within a society.

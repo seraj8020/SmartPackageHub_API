@@ -11,9 +11,13 @@ namespace HubManagement.Application.Intake.Helpers
             IEnumerable<Package> openPackages,
             Guid? societyId,
             bool requiresColdStorage = false,
-            string? towerOrWing = null)
+            string? towerOrWing = null,
+            bool forReturnShelf = false)
         {
-            var candidates = shelves.Where(shelf => societyId == null || shelf.SocietyId == societyId).ToList();
+            var candidates = shelves
+                .Where(shelf => societyId == null || shelf.SocietyId == societyId)
+                .Where(shelf => shelf.IsReturnShelf == forReturnShelf)
+                .ToList();
 
             var suitable = requiresColdStorage
                 ? candidates.Where(shelf => shelf.IsColdStorage).ToList()
@@ -36,7 +40,7 @@ namespace HubManagement.Application.Intake.Helpers
             if (candidates.Count == 0)
                 return null;
 
-            // Occupancy includes Dispatched so door-out packages keep their A-12-3 reserved.
+            // Occupancy = Shelved + ReturnShelved. Dispatched frees the slot for reuse.
             var counts = openPackages
                 .Where(ShelfOccupancy.OccupiesSlot)
                 .GroupBy(package => package.ShelfId!.Value)

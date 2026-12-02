@@ -256,14 +256,15 @@ namespace HubManagement.Core.Hubs.Entities
         }
 
         /// <summary>
-        /// After a failed door delivery, restore the package to Shelved keeping the existing shelf assignment.
+        /// After a failed door delivery, restore the package to Shelved.
+        /// Caller may AssignShelf first when moving to a different rack/tier.
         /// </summary>
         public void ReShelveAfterFailedDelivery()
         {
             if (Status != PackageStatus.Dispatched)
                 throw new InvalidOperationException("Only dispatched packages can be re-shelved after a failed delivery.");
             if (ShelfId is null)
-                throw new InvalidOperationException("Cannot re-shelve without a previously assigned shelf.");
+                throw new InvalidOperationException("Cannot re-shelve without an assigned shelf slot.");
 
             Status = PackageStatus.Shelved;
         }

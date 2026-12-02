@@ -127,7 +127,8 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 request.Capacity,
                 request.Zone,
                 request.Aisle,
-                request.Tier)).ConfigureAwait(false);
+                request.Tier,
+                request.IsReturnShelf)).ConfigureAwait(false);
 
             if (!result.Found)
                 return NotFound(new { Message = result.Message });
@@ -154,7 +155,8 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 request.Capacity,
                 request.Zone,
                 request.Aisle,
-                request.Tier)).ConfigureAwait(false);
+                request.Tier,
+                request.IsReturnShelf)).ConfigureAwait(false);
 
             if (!result.Found)
                 return NotFound(new { Message = result.Message });

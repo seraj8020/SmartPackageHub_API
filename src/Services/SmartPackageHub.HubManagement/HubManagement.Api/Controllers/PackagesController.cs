@@ -131,7 +131,8 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         }
 
         /// <summary>
-        /// Resident unavailable at door: return package to hub. Slot (e.g. A-12-3) stays reserved.
+        /// Resident unavailable at door: return package to hub.
+        /// Optional shelfCode keeps or changes the intake slot when the previous one is taken.
         /// </summary>
         [HttpPost("{packageId:guid}/re-shelve-failed-delivery")]
         [MapToApiVersion(ApiVersions.V2)]
@@ -143,6 +144,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<ActionResult> ReShelveAfterFailedDelivery(
             [FromRoute] Guid packageId,
+            [FromBody] ReShelveAfterFailedDeliveryRequest? request,
             CancellationToken cancellationToken)
         {
             var auth = await GetStaffSessionAsync(cancellationToken).ConfigureAwait(false);
@@ -150,7 +152,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 return auth.Error!;
 
             var result = await _mediator.Send(
-                new ReShelveAfterFailedDeliveryCommand(packageId, auth.Session!.SocietyIds),
+                new ReShelveAfterFailedDeliveryCommand(packageId, auth.Session!.SocietyIds, request),
                 cancellationToken).ConfigureAwait(false);
             if (!result.Found)
                 return NotFound(new { succeeded = false, message = result.Message });
@@ -161,7 +163,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             if (!result.Succeeded)
                 return BadRequest(new { succeeded = false, message = result.Message });
 
-            return Ok(new { succeeded = true, message = result.Message });
+            return Ok(new { succeeded = true, message = result.Message, shelfCode = result.ShelfCode });
         }
 
         /// <summary>

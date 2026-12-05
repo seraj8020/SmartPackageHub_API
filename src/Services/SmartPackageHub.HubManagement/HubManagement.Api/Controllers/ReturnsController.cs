@@ -40,6 +40,10 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost("returns/{returnId:guid}/photos")]
         [MapToApiVersion(ApiVersions.V2)]
+        // A decoded return photo is limited to 5 MB. Base64 JSON adds roughly a third
+        // to that size, so leave sufficient room for the encoded request body.
+        [RequestSizeLimit(8_000_000)]
+        [Consumes("application/json")]
         [ProducesResponseType(typeof(PackageReturnDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]

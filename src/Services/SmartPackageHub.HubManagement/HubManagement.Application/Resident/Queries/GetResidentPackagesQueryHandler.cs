@@ -152,6 +152,7 @@ namespace HubManagement.Application.HubResidents.Queries
                         TrackingNumber = p.SphTrackingNumber.Value,
                         CourierAwb = string.IsNullOrWhiteSpace(p.CourierAwb) ? null : p.CourierAwb.Trim(),
                         ReceivedAt = p.RecievedAt,
+                        ShelfAssignedAtUtc = p.ShelfAssignedAtUtc,
                         Courier = p.CourierPartner,
                         Category = p.Category,
                         Weight = p.Dimensions.Weight,

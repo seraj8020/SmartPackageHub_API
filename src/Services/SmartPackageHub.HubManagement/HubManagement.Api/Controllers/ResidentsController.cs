@@ -1,6 +1,7 @@
 using HubManagement.Application.HubResidents.Commands;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Queries;
+using HubManagement.Application.Auth.Services;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,10 +16,12 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
     public class ResidentsController : ControllerBase
     {
         readonly IMediator _mediator;
+        readonly ResidentSessionStore _residentSessions;
 
-        public ResidentsController(IMediator mediator)
+        public ResidentsController(IMediator mediator, ResidentSessionStore residentSessions)
         {
             _mediator = mediator;
+            _residentSessions = residentSessions;
         }
 
         [HttpPost("addresident")]
@@ -75,6 +78,52 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 return NotFound();
 
             return Ok(packages);
+        }
+
+        [HttpGet("{id:guid}/overdue-reminder-dismissals")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(IReadOnlyList<ResidentOverdueReminderDismissalDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> GetOverdueReminderDismissals(
+            Guid id,
+            CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var dismissals = await _mediator.Send(
+                new GetResidentOverdueReminderDismissalsQuery(id),
+                cancellationToken).ConfigureAwait(false);
+            return Ok(dismissals);
+        }
+
+        [HttpPost("{id:guid}/overdue-reminder-dismissals")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(IReadOnlyList<ResidentOverdueReminderDismissalDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> SaveOverdueReminderDismissals(
+            Guid id,
+            [FromBody] SaveResidentOverdueReminderDismissalsRequest request,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            if (request.PackageIds is null || request.PackageIds.Count > 500)
+                return BadRequest(new { Message = "No more than 500 packages can be dismissed at once." });
+
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var dismissals = await _mediator.Send(
+                new SaveResidentOverdueReminderDismissalsCommand(id, request.PackageIds),
+                cancellationToken).ConfigureAwait(false);
+            return Ok(dismissals);
         }
 
         /// <summary>
@@ -424,6 +473,27 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             {
                 return BadRequest(new { Message = ex.Message });
             }
+        }
+
+        private async Task<(bool Authorized, ActionResult? Error)> TryGetResidentSessionAsync(
+            Guid residentId,
+            CancellationToken cancellationToken)
+        {
+            var authorization = Request.Headers.Authorization.ToString();
+            var token = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization["Bearer ".Length..].Trim()
+                : null;
+            if (string.IsNullOrWhiteSpace(token))
+                return (false, Unauthorized(new { Message = "Resident sign-in required." }));
+
+            var session = await _residentSessions.GetSessionAsync(token, cancellationToken)
+                .ConfigureAwait(false);
+            if (session is null)
+                return (false, Unauthorized(new { Message = "Resident sign-in required." }));
+            if (session.ResidentId != residentId)
+                return (false, Forbid());
+
+            return (true, null);
         }
 
     }

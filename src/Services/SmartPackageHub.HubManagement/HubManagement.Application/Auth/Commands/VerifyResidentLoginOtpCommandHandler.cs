@@ -15,29 +15,32 @@ namespace HubManagement.Application.Auth.Commands
     {
         private readonly IRepository<Resident> _residents;
         private readonly IMemoryCache _cache;
+        private readonly ResidentSessionStore _residentSessions;
 
         public VerifyResidentLoginOtpCommandHandler(
             IRepository<Resident> residents,
             IMemoryCache cache,
+            ResidentSessionStore residentSessions,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _residents = residents;
             _cache = cache;
+            _residentSessions = residentSessions;
         }
 
-        public override Task<ResidentLoginResult> Handle(
+        public override async Task<ResidentLoginResult> Handle(
             VerifyResidentLoginOtpCommand request,
             CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(request);
             if (!PhoneNumberGuard.TryNormalizeIndiaMobile(request.PhoneNumber, out var phone))
             {
-                return Task.FromResult(Fail(false, "Enter a valid 10-digit mobile number."));
+                return Fail(false, "Enter a valid 10-digit mobile number.");
             }
 
             if (string.IsNullOrWhiteSpace(request.Otp) || request.Otp.Trim().Length != 6)
             {
-                return Task.FromResult(Fail(false, "Enter the complete 6-digit code."));
+                return Fail(false, "Enter the complete 6-digit code.");
             }
 
             var resident = _residents.GetAll().AsEnumerable()
@@ -48,7 +51,7 @@ namespace HubManagement.Application.Auth.Commands
 
             if (resident is null)
             {
-                return Task.FromResult(Fail(true, "This mobile number is not registered. Please register first."));
+                return Fail(true, "This mobile number is not registered. Please register first.");
             }
 
             var cacheKey = RequestResidentLoginOtpCommandHandler.CacheKey(resident.Id);
@@ -58,13 +61,13 @@ namespace HubManagement.Application.Auth.Commands
                     Encoding.UTF8.GetBytes(expectedOtp),
                     Encoding.UTF8.GetBytes(request.Otp.Trim())))
             {
-                return Task.FromResult(Fail(
+                return Fail(
                     false,
-                    "That code is not correct or has expired. Please request a new one."));
+                    "That code is not correct or has expired. Please request a new one.");
             }
 
             _cache.Remove(cacheKey);
-            return Task.FromResult(new ResidentLoginResult(
+            var result = new ResidentLoginResult(
                 true,
                 false,
                 AuthTokenFactory.CreateOpaqueToken(),
@@ -75,7 +78,12 @@ namespace HubManagement.Application.Auth.Commands
                 resident.TowerWing,
                 resident.Unit?.Value,
                 "Resident",
-                "Signed in."));
+                "Signed in.");
+            await _residentSessions.SetSessionAsync(
+                result.Token!,
+                new ResidentSession(resident.Id),
+                cancellationToken).ConfigureAwait(false);
+            return result;
         }
 
         private static ResidentLoginResult Fail(bool notFound, string message) =>

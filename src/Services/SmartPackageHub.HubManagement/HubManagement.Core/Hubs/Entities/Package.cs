@@ -16,6 +16,7 @@ namespace HubManagement.Core.Hubs.Entities
         public Guid? ResidentId { get; private set; }
         public Guid? ShelfId { get; private set; }
         public DateTime? ShelfAssignedAtUtc { get; private set; }
+        public DateTime? OverdueReminderDismissedAtUtc { get; private set; }
         public Guid? SecureBagId { get; private set; }
         public Guid? DigitalSignOffReceiptId { get; private set; }
         public Guid StaffUserId { get; private set; }
@@ -154,6 +155,11 @@ namespace HubManagement.Core.Hubs.Entities
         {
             ShelfId = shelfId;
             ShelfAssignedAtUtc = DateTime.UtcNow;
+        }
+
+        public void DismissOverdueReminder(DateTime dismissedAtUtc)
+        {
+            OverdueReminderDismissedAtUtc = DateTime.SpecifyKind(dismissedAtUtc, DateTimeKind.Utc);
         }
 
         public void AssignSecureBag(Guid secureBagId)

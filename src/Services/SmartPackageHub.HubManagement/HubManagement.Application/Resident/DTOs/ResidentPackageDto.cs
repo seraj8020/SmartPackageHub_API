@@ -10,6 +10,7 @@ namespace HubManagement.Application.HubResidents.DTOs
         /// <summary>Courier AWB / airway bill when captured at intake.</summary>
         public string? CourierAwb { get; set; }
         public DateTime ReceivedAt { get; set; }
+        public DateTime? ShelfAssignedAtUtc { get; set; }
         public string? Courier { get; set; }
         public string? Category { get; set; }
         public double Weight { get; set; }

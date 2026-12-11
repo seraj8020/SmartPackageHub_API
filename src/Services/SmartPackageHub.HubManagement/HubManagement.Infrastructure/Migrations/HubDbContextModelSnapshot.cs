@@ -338,10 +338,10 @@ namespace HubManagement.Infrastructure.Migrations
 
                     b.HasIndex("PackageId");
 
+                    b.HasIndex("ResidentId");
+
                     b.HasIndex("PackageId", "CreatedAtUtc")
                         .HasDatabaseName("IX_DeliverySlots_PackageId_CreatedAtUtc");
-
-                    b.HasIndex("ResidentId");
 
                     b.HasIndex("SocietyId", "WindowStart", "WindowEnd");
 
@@ -680,6 +680,9 @@ namespace HubManagement.Infrastructure.Migrations
 
                     b.Property<Guid?>("DigitalSignOffReceiptId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("OverdueReminderDismissedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("IsCod")
                         .HasColumnType("boolean");

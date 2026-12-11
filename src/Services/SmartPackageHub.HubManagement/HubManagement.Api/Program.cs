@@ -121,6 +121,7 @@ services.Configure<ResidentSupportOptions>(
 services.AddSingleton<IFeatureFlags, FeatureFlagsService>();
 services.AddSingleton<HubManagement.Application.Auth.Services.PlatformAdminSessionStore>();
 services.AddSingleton<HubManagement.Application.Auth.Services.StaffSessionStore>();
+services.AddSingleton<HubManagement.Application.Auth.Services.ResidentSessionStore>();
 
 services.AddSwaggerDocs();
 builder.Services.AddHealthChecks()

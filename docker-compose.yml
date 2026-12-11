@@ -33,7 +33,8 @@ services:
   redis:
     image: redis:7-alpine
     container_name: sph-redis
-    command: redis-server --requirepass ${REDIS_PASSWORD:-CHANGE_ME}
+    # AOF (fsync every second) so a crash loses at most ~1s of resident/staff sessions.
+    command: redis-server --requirepass ${REDIS_PASSWORD:-CHANGE_ME} --appendonly yes --appendfsync everysec
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-CHANGE_ME}
     ports:

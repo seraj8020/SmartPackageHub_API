@@ -91,6 +91,30 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         }
 
         /// <summary>
+        /// Resident sign-out: ends the server session for the bearer token. Idempotent.
+        /// </summary>
+        [HttpPost("resident/logout")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<ActionResult> LogoutResident(
+            [FromServices] ResidentSessionStore residentSessions,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(residentSessions);
+            var authorization = Request.Headers.Authorization.ToString();
+            var token = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization["Bearer ".Length..].Trim()
+                : null;
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                await residentSessions.RemoveSessionAsync(token, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return NoContent();
+        }
+
+        /// <summary>
         /// Staff / admin login with username + password. Returns user id and linked society ids.
         /// </summary>
         [HttpPost("staff/login")]

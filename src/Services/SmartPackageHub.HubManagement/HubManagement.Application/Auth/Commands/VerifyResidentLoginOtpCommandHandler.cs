@@ -4,6 +4,7 @@ using HubManagement.Application.Auth.DTOs;
 using HubManagement.Application.Auth.Services;
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 using SmartPackageHub.Common.Services.Messaging.Guards;
@@ -13,19 +14,28 @@ namespace HubManagement.Application.Auth.Commands
     public sealed class VerifyResidentLoginOtpCommandHandler
         : CreateCommandHandler<VerifyResidentLoginOtpCommand, ResidentLoginResult>
     {
+        private static readonly Action<ILogger, Guid, Exception?> LogSessionStoreFailed =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Warning,
+                new EventId(1, nameof(VerifyResidentLoginOtpCommandHandler)),
+                "Could not store resident session for {ResidentId}; sign-in continues");
+
         private readonly IRepository<Resident> _residents;
         private readonly IMemoryCache _cache;
         private readonly ResidentSessionStore _residentSessions;
+        private readonly ILogger<VerifyResidentLoginOtpCommandHandler> _logger;
 
         public VerifyResidentLoginOtpCommandHandler(
             IRepository<Resident> residents,
             IMemoryCache cache,
             ResidentSessionStore residentSessions,
+            ILogger<VerifyResidentLoginOtpCommandHandler> logger,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _residents = residents;
             _cache = cache;
             _residentSessions = residentSessions;
+            _logger = logger;
         }
 
         public override async Task<ResidentLoginResult> Handle(
@@ -79,10 +89,18 @@ namespace HubManagement.Application.Auth.Commands
                 resident.Unit?.Value,
                 "Resident",
                 "Signed in.");
-            await _residentSessions.SetSessionAsync(
-                result.Token!,
-                new ResidentSession(resident.Id),
-                cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _residentSessions.SetSessionAsync(
+                    result.Token!,
+                    new ResidentSession(resident.Id),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogSessionStoreFailed(_logger, resident.Id, ex);
+            }
+
             return result;
         }
 

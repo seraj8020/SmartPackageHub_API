@@ -12,5 +12,12 @@ namespace SmartPackageHub.Common.ConfigOptions
         /// (instead of a random SMS code). Leave empty to generate a random OTP still returned in the API.
         /// </summary>
         public string? FixedLoginOtp { get; set; } = "123456";
+
+        /// <summary>
+        /// Resident tokens issued before resident sessions were stored server-side have no session entry.
+        /// While true, such a token is accepted (and bound to that resident) instead of returning 401.
+        /// Turn off once every resident has signed in again (session TTL is 30 days).
+        /// </summary>
+        public bool AllowLegacyResidentSessions { get; set; } = true;
     }
 }

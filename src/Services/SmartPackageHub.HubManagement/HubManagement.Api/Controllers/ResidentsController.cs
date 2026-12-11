@@ -6,6 +6,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using SmartPackageHub.Infrastructures.ActionResults;
 using SmartPackageHub.Common.ConfigOptions;
 
@@ -15,13 +16,46 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
     [ApiController]
     public class ResidentsController : ControllerBase
     {
+        private static readonly Action<ILogger, Guid, Exception?> LogDueRemindersFailed =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Error,
+                new EventId(1, nameof(ResidentsController)),
+                "Loading collection reminders failed for resident {ResidentId}");
+
+        private static readonly Action<ILogger, Guid, Exception?> LogDismissRemindersFailed =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Error,
+                new EventId(2, nameof(ResidentsController)),
+                "Saving collection reminder dismissal failed for resident {ResidentId}");
+
+        private static readonly Action<ILogger, Guid, Exception?> LogLegacyResidentSession =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Warning,
+                new EventId(3, nameof(ResidentsController)),
+                "Resident {ResidentId} used a token with no stored session; accepted as a legacy session");
+
+        private static readonly Action<ILogger, Guid, Exception?> LogResidentSessionLookupFailed =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Warning,
+                new EventId(4, nameof(ResidentsController)),
+                "Resident session lookup failed for resident {ResidentId}");
+
         readonly IMediator _mediator;
         readonly ResidentSessionStore _residentSessions;
+        readonly AuthOptions _authOptions;
+        readonly ILogger<ResidentsController> _logger;
 
-        public ResidentsController(IMediator mediator, ResidentSessionStore residentSessions)
+        public ResidentsController(
+            IMediator mediator,
+            ResidentSessionStore residentSessions,
+            IOptions<AuthOptions> authOptions,
+            ILogger<ResidentsController> logger)
         {
+            ArgumentNullException.ThrowIfNull(authOptions);
             _mediator = mediator;
             _residentSessions = residentSessions;
+            _authOptions = authOptions.Value;
+            _logger = logger;
         }
 
         [HttpPost("addresident")]
@@ -80,12 +114,16 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             return Ok(packages);
         }
 
-        [HttpGet("{id:guid}/overdue-reminder-dismissals")]
+        /// <summary>
+        /// Packages due in the resident's current daily collection reminder (society reminder time + timezone).
+        /// </summary>
+        [HttpGet("{id:guid}/overdue-reminders")]
         [MapToApiVersion(ApiVersions.V2)]
-        [ProducesResponseType(typeof(IReadOnlyList<ResidentOverdueReminderDismissalDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ResidentDueOverdueRemindersDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
-        public async Task<ActionResult> GetOverdueReminderDismissals(
+        [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+        public async Task<ActionResult> GetDueOverdueReminders(
             Guid id,
             CancellationToken cancellationToken)
         {
@@ -94,10 +132,20 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             if (!authorized)
                 return error!;
 
-            var dismissals = await _mediator.Send(
-                new GetResidentOverdueReminderDismissalsQuery(id),
-                cancellationToken).ConfigureAwait(false);
-            return Ok(dismissals);
+            try
+            {
+                var due = await _mediator.Send(
+                    new GetResidentDueOverdueRemindersQuery(id),
+                    cancellationToken).ConfigureAwait(false);
+                return Ok(due);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogDueRemindersFailed(_logger, id, ex);
+                return StatusCode(
+                    StatusCodes.Status503ServiceUnavailable,
+                    new { Message = "Collection reminders are temporarily unavailable." });
+            }
         }
 
         [HttpPost("{id:guid}/overdue-reminder-dismissals")]
@@ -120,10 +168,20 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             if (!authorized)
                 return error!;
 
-            var dismissals = await _mediator.Send(
-                new SaveResidentOverdueReminderDismissalsCommand(id, request.PackageIds),
-                cancellationToken).ConfigureAwait(false);
-            return Ok(dismissals);
+            try
+            {
+                var dismissals = await _mediator.Send(
+                    new SaveResidentOverdueReminderDismissalsCommand(id, request.PackageIds),
+                    cancellationToken).ConfigureAwait(false);
+                return Ok(dismissals);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogDismissRemindersFailed(_logger, id, ex);
+                return StatusCode(
+                    StatusCodes.Status503ServiceUnavailable,
+                    new { Message = "Collection reminder could not be saved." });
+            }
         }
 
         /// <summary>
@@ -486,12 +544,42 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             if (string.IsNullOrWhiteSpace(token))
                 return (false, Unauthorized(new { Message = "Resident sign-in required." }));
 
-            var session = await _residentSessions.GetSessionAsync(token, cancellationToken)
-                .ConfigureAwait(false);
-            if (session is null)
+            ResidentSession? session;
+            try
+            {
+                session = await _residentSessions.GetSessionAsync(token, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogResidentSessionLookupFailed(_logger, residentId, ex);
+                return _authOptions.AllowLegacyResidentSessions
+                    ? (true, null)
+                    : (false, StatusCode(
+                        StatusCodes.Status503ServiceUnavailable,
+                        new { Message = "Resident sign-in could not be verified." }));
+            }
+
+            if (session is not null)
+                return session.ResidentId == residentId
+                    ? (true, null)
+                    : (false, StatusCode(StatusCodes.Status403Forbidden, new { Message = "This session belongs to another resident." }));
+
+            if (!_authOptions.AllowLegacyResidentSessions)
                 return (false, Unauthorized(new { Message = "Resident sign-in required." }));
-            if (session.ResidentId != residentId)
-                return (false, Forbid());
+
+            LogLegacyResidentSession(_logger, residentId, null);
+            try
+            {
+                await _residentSessions.SetSessionAsync(
+                    token,
+                    new ResidentSession(residentId),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogResidentSessionLookupFailed(_logger, residentId, ex);
+            }
 
             return (true, null);
         }

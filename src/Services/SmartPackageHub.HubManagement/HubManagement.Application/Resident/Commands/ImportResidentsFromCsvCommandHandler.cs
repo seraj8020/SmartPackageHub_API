@@ -147,7 +147,8 @@ namespace HubManagement.Application.HubResidents.Commands
                 row.IsMember,
                 picUrl: null,
                 isActive: true,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                societies: _societies).ConfigureAwait(false);
 
             if (result.Succeeded)
             {

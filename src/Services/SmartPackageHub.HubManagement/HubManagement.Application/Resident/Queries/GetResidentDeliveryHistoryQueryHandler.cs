@@ -14,6 +14,7 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<Package> _packages;
         private readonly IRepository<PackageIntake> _intakes;
         private readonly IRepository<PackageReturn> _returns;
+        private readonly IRepository<PackageReturnImage> _returnImages;
 
         public GetResidentDeliveryHistoryQueryHandler(
             IMapper mapper,
@@ -21,13 +22,15 @@ namespace HubManagement.Application.HubResidents.Queries
             IRepository<Delivery> deliveries,
             IRepository<Package> packages,
             IRepository<PackageIntake> intakes,
-            IRepository<PackageReturn> returns) : base(mapper)
+            IRepository<PackageReturn> returns,
+            IRepository<PackageReturnImage> returnImages) : base(mapper)
         {
             _residents = residents;
             _deliveries = deliveries;
             _packages = packages;
             _intakes = intakes;
             _returns = returns;
+            _returnImages = returnImages;
         }
 
         protected override async Task<List<DeliveryHistoryDto>?> HandleAsync(GetResidentDeliveryHistoryQuery request)
@@ -88,11 +91,33 @@ namespace HubManagement.Application.HubResidents.Queries
                             .ThenByDescending(r => r.RequestedAtUtc)
                             .First());
 
+            var returnIds = returnsByPackage.Values.Select(r => r.Id).Distinct().ToList();
+            var photoIdsByReturn = returnIds.Count == 0
+                ? new Dictionary<Guid, IReadOnlyList<Guid>>()
+                : _returnImages.FetchMulti(
+                        image => returnIds.Contains(image.ReturnId),
+                        noTracking: true)
+                    .AsEnumerable()
+                    .GroupBy(image => image.ReturnId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => (IReadOnlyList<Guid>)group
+                            .OrderBy(image => image.SortOrder)
+                            .Select(image => image.Id)
+                            .ToList());
+
             return deliveries
                 .Select(d =>
                 {
                     packages.TryGetValue(d.PackageId, out var package);
                     returnsByPackage.TryGetValue(d.PackageId, out var packageReturn);
+                    IReadOnlyList<Guid> returnPhotoIds = Array.Empty<Guid>();
+                    if (packageReturn is not null &&
+                        photoIdsByReturn.TryGetValue(packageReturn.Id, out var matchedPhotoIds) &&
+                        matchedPhotoIds is not null)
+                    {
+                        returnPhotoIds = matchedPhotoIds;
+                    }
                     return new DeliveryHistoryDto
                     {
                         Id = d.Id,
@@ -114,6 +139,7 @@ namespace HubManagement.Application.HubResidents.Queries
                         ReturnReason = packageReturn?.Reason.ToString(),
                         ReturnNote = packageReturn?.Note,
                         ReturnRequestedAtUtc = packageReturn?.RequestedAtUtc,
+                        ReturnPhotoIds = returnPhotoIds,
                     };
                 })
                 .ToList();

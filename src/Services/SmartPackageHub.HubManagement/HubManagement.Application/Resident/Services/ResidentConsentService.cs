@@ -73,6 +73,7 @@ namespace HubManagement.Application.HubResidents.Services
 
         public static ConsentLog CreateLog(
             Guid residentId,
+            Guid userId,
             Guid societyId,
             ResidentConsentAcceptanceDto consent,
             DateTime acceptedAtUtc)
@@ -80,6 +81,7 @@ namespace HubManagement.Application.HubResidents.Services
             ArgumentNullException.ThrowIfNull(consent);
             return ConsentLog.Create(
                 residentId,
+                userId,
                 societyId,
                 acceptedAtUtc,
                 consent.Channel,

@@ -8,6 +8,7 @@ namespace HubManagement.Core.Hubs.Entities
     public sealed class ConsentLog : EntityBase, IAggregateRoot
     {
         public Guid ResidentId { get; private set; }
+        public Guid UserId { get; private set; }
         public Guid SocietyId { get; private set; }
         public DateTime AcceptedAtUtc { get; private set; }
         public string Channel { get; private set; } = string.Empty;
@@ -23,6 +24,7 @@ namespace HubManagement.Core.Hubs.Entities
 
         private ConsentLog(
             Guid residentId,
+            Guid userId,
             Guid societyId,
             DateTime acceptedAtUtc,
             string channel,
@@ -33,6 +35,7 @@ namespace HubManagement.Core.Hubs.Entities
             bool analyticsAccepted)
         {
             ResidentId = residentId;
+            UserId = userId;
             SocietyId = societyId;
             AcceptedAtUtc = acceptedAtUtc;
             Channel = channel;
@@ -45,6 +48,7 @@ namespace HubManagement.Core.Hubs.Entities
 
         public static ConsentLog Create(
             Guid residentId,
+            Guid userId,
             Guid societyId,
             DateTime acceptedAtUtc,
             string channel,
@@ -56,6 +60,8 @@ namespace HubManagement.Core.Hubs.Entities
         {
             if (residentId == Guid.Empty)
                 throw new ArgumentException("Resident is required.", nameof(residentId));
+            if (userId == Guid.Empty)
+                throw new ArgumentException("User is required.", nameof(userId));
             if (societyId == Guid.Empty)
                 throw new ArgumentException("Society is required.", nameof(societyId));
             if (!coreServiceAccepted)
@@ -69,6 +75,7 @@ namespace HubManagement.Core.Hubs.Entities
 
             return new ConsentLog(
                 residentId,
+                userId,
                 societyId,
                 acceptedAtUtc,
                 normalisedChannel,

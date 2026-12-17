@@ -2,6 +2,7 @@ using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
 using HubManagement.Core.Hubs.ValueObjects;
+using Microsoft.EntityFrameworkCore;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 using SmartPackageHub.Common.Services.Messaging.Guards;
 
@@ -28,10 +29,18 @@ namespace HubManagement.Application.HubResidents.Services
             bool isActive,
             CancellationToken cancellationToken,
             IRepository<ConsentLog>? consentLogs = null,
-            ConsentLog? consentLog = null)
+            ConsentLog? consentLog = null,
+            IRepository<Society>? societies = null)
         {
             if (societyId == Guid.Empty)
                 return new AddResidentResult(false, false, null, "Society is required.");
+
+            if (societies is not null)
+            {
+                var society = await societies.GetByIdAsync(societyId).ConfigureAwait(false);
+                if (society is null)
+                    return new AddResidentResult(false, false, null, "Selected society was not found.");
+            }
 
             if (!PhoneNumberGuard.TryNormalizeIndiaMobile(phoneNo, out var phone))
                 return new AddResidentResult(false, false, null, "Enter a valid 10-digit mobile number.");
@@ -56,8 +65,13 @@ namespace HubManagement.Application.HubResidents.Services
                 if (resolvedUserId == Guid.Empty)
                 {
                     var email = $"{phone}@resident.smartpackagehub.local";
-                    var emailTaken = users.GetAll().AsEnumerable().Any(user =>
-                        string.Equals(user.ContactInfo?.Email, email, StringComparison.OrdinalIgnoreCase));
+                    var username = $"resident-{phone}";
+                    // Prefer server-side filter so owned Email is included (avoids missing duplicates → DB unique errors).
+                    var emailTaken = await users.GetAll().AnyAsync(
+                        user =>
+                            user.Username == username ||
+                            (user.ContactInfo != null && user.ContactInfo.Email == email),
+                        cancellationToken).ConfigureAwait(false);
                     if (emailTaken)
                     {
                         return new AddResidentResult(
@@ -68,7 +82,7 @@ namespace HubManagement.Application.HubResidents.Services
                     }
 
                     var user = User.Create(
-                        $"resident-{phone}",
+                        username,
                         ContactInfo.Create(email),
                         Role.Create(RoleType.Resident),
                         "Active",
@@ -103,16 +117,23 @@ namespace HubManagement.Application.HubResidents.Services
                     isActive);
                 residents.Insert(resident);
 
+                // Persist principal rows first so ConsentLogs FK always sees the resident row.
+                await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+
                 if (consentLog is not null)
                 {
                     if (consentLogs is null)
                         throw new InvalidOperationException("Consent log repository is required when recording consent.");
 
-                    // Rebuild with the real resident id (Create already assigned Id on entity).
+                    var acceptedAt = consentLog.AcceptedAtUtc.Kind == DateTimeKind.Utc
+                        ? consentLog.AcceptedAtUtc
+                        : DateTime.SpecifyKind(consentLog.AcceptedAtUtc, DateTimeKind.Utc);
+
                     var recorded = ConsentLog.Create(
                         resident.Id,
+                        resolvedUserId,
                         societyId,
-                        consentLog.AcceptedAtUtc,
+                        acceptedAt,
                         consentLog.Channel,
                         consentLog.NoticeVersion,
                         consentLog.PolicyVersion,
@@ -120,9 +141,9 @@ namespace HubManagement.Application.HubResidents.Services
                         consentLog.MarketingAccepted,
                         consentLog.AnalyticsAccepted);
                     consentLogs.Insert(recorded);
+                    await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new AddResidentResult(true, false, resident.Id, "Resident registered.");
             }
             catch (ArgumentException ex)
@@ -133,6 +154,48 @@ namespace HubManagement.Application.HubResidents.Services
             {
                 return new AddResidentResult(false, false, null, ex.Message);
             }
+            catch (DbUpdateException ex)
+            {
+                return new AddResidentResult(
+                    false,
+                    IsConflict(ex),
+                    null,
+                    DescribeDbFailure(ex));
+            }
+        }
+
+        private static bool IsConflict(DbUpdateException ex)
+        {
+            var text = (ex.InnerException?.Message ?? ex.Message) ?? string.Empty;
+            return text.Contains("23505", StringComparison.Ordinal)
+                || text.Contains("unique", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("duplicate", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string DescribeDbFailure(DbUpdateException ex)
+        {
+            var detail = ex.InnerException?.Message ?? ex.Message;
+            if (string.IsNullOrWhiteSpace(detail))
+                return "Could not save the new resident account.";
+
+            if (detail.Contains("ConsentLogs", StringComparison.OrdinalIgnoreCase)
+                && (detail.Contains("does not exist", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("42P01", StringComparison.Ordinal)))
+            {
+                return "Consent log table is missing. Apply EF migrations (AddConsentLogs) and restart the API.";
+            }
+
+            if (detail.Contains("foreign key", StringComparison.OrdinalIgnoreCase)
+                || detail.Contains("23503", StringComparison.Ordinal))
+            {
+                return "Registration failed because the society or linked account was not found.";
+            }
+
+            if (IsConflict(ex))
+                return "An account with this mobile number already exists.";
+
+            // Surface Postgres detail so Mobile shows the real cause instead of a generic failure.
+            return detail.Length > 280 ? detail[..280] : detail;
         }
     }
 }

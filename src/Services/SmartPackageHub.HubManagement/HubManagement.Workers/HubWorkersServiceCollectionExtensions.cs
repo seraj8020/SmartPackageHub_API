@@ -16,6 +16,7 @@ namespace HubManagement.Workers
             services.AddHostedService<IntakeNotificationWorker>();
             services.AddHostedService<OutboundMessageWorker>();
             services.AddHostedService<AnalyticsDailyRollupWorker>();
+            services.AddHostedService<RetentionPurgeWorker>();
             return services;
         }
     }

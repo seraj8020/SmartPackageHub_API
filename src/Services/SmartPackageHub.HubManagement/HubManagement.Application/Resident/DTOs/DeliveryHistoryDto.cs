@@ -33,5 +33,11 @@ namespace HubManagement.Application.HubResidents.DTOs
 
         /// <summary>When the resident submitted the return request.</summary>
         public DateTime? ReturnRequestedAtUtc { get; set; }
+
+        /// <summary>
+        /// Resident return evidence photo ids (stream via return-photos endpoints).
+        /// Ids only — keep history payloads small.
+        /// </summary>
+        public IReadOnlyList<Guid> ReturnPhotoIds { get; set; } = Array.Empty<Guid>();
     }
 }

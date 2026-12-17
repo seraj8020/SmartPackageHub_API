@@ -50,11 +50,13 @@ namespace HubManagement.Application.Societies.Queries
             // Active hub packages for staff home / receive / shelf / route.
             // Include Dispatched so "Out for delivery" counts and caches stay correct
             // (Delivered stays on the dedicated deliveredpackages endpoint).
+            // Include ReturnShelved so home "On shelf" is intake + return occupancy.
             var waiting = await _packages.ListAsync(
                 p =>
                     p.SocietyId == society.Id &&
                     (p.Status == PackageStatus.Received ||
                      p.Status == PackageStatus.Shelved ||
+                     p.Status == PackageStatus.ReturnShelved ||
                      p.Status == PackageStatus.Dispatched),
                 noTracking: true).ConfigureAwait(false);
 

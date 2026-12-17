@@ -44,6 +44,7 @@ namespace HubManagement.Application.HubResidents.Commands
             {
                 var log = ResidentConsentService.CreateLog(
                     resident.Id,
+                    resident.UserId,
                     resident.SocietyId,
                     consent,
                     DateTime.UtcNow);

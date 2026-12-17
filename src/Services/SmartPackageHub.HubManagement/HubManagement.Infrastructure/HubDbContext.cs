@@ -36,6 +36,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure
         public DbSet<AnalyticsDaily> AnalyticsDailies { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
         public DbSet<ConsentLog> ConsentLogs { get; set; }
+        public DbSet<DataSubjectErasureRequest> DataSubjectErasureRequests { get; set; }
         public DbSet<DispatchBatch> DispatchBatches { get; set; }
         public DbSet<GuestAccess> GuestAccesses { get; set; }
         public DbSet<AuthorizedCollector> AuthorizedCollectors { get; set; }
@@ -54,6 +55,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(AnalyticsDailyEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(AuditLogsEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(ConsentLogEntityConfiguration).Assembly);
+            modelBuilder.ApplyConfigurationsFromAssembly(typeof(DataSubjectErasureRequestEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(CourierBlacklistEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(DeliveryEntityConfiguration).Assembly);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(DeliverySlotEntityConfiguration).Assembly);

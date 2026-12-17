@@ -16,6 +16,9 @@ namespace HubManagement.Core.Hubs.Entities
         public string? Phone { get; private set; }
         public DateTime? OnboardedAtUtc { get; private set; }
 
+        /// <summary>When set, the society is fully offboarded (not a live fiduciary for erase approval).</summary>
+        public DateTime? OffboardedAtUtc { get; private set; }
+
         /// <summary>Hours after shelf assignment before a waiting package is overdue (default 24).</summary>
         public int OverdueAfterHours { get; private set; } = 24;
 
@@ -55,6 +58,19 @@ namespace HubManagement.Core.Hubs.Entities
 
             var value = atUtc ?? DateTime.UtcNow;
             OnboardedAtUtc = value.Kind == DateTimeKind.Utc
+                ? value
+                : DateTime.SpecifyKind(value.ToUniversalTime(), DateTimeKind.Utc);
+        }
+
+        public bool IsLive => !OffboardedAtUtc.HasValue;
+
+        public void MarkOffboarded(DateTime? atUtc = null)
+        {
+            if (OffboardedAtUtc.HasValue)
+                return;
+
+            var value = atUtc ?? DateTime.UtcNow;
+            OffboardedAtUtc = value.Kind == DateTimeKind.Utc
                 ? value
                 : DateTime.SpecifyKind(value.ToUniversalTime(), DateTimeKind.Utc);
         }

@@ -98,6 +98,8 @@ namespace HubManagement.Application.Auth.Commands
                 status.ConsentRequired);
             try
             {
+                await _residentSessions.ClearRevocationAsync(resident.Id, cancellationToken)
+                    .ConfigureAwait(false);
                 await _residentSessions.SetSessionAsync(
                     result.Token!,
                     new ResidentSession(resident.Id),

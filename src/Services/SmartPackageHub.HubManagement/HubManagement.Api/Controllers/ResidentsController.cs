@@ -91,10 +91,18 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         [HttpGet("{id:guid}/profile")]
         [MapToApiVersion(ApiVersions.V2)]
         [ProducesResponseType(typeof(ResidentProfileDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult> GetResidentProfile(Guid id)
+        public async Task<ActionResult> GetResidentProfile(Guid id, CancellationToken cancellationToken)
         {
-            var profile = await _mediator.Send(new GetResidentProfileQuery(id)).ConfigureAwait(false);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var profile = await _mediator.Send(new GetResidentProfileQuery(id), cancellationToken)
+                .ConfigureAwait(false);
             if (profile is null)
                 return NotFound();
 
@@ -155,13 +163,76 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             return Ok(result.Status);
         }
 
+        /// <summary>
+        /// Current erase / data-rights request for this resident (if any).
+        /// </summary>
+        [HttpGet("{id:guid}/erasure-requests/current")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(DataSubjectErasureRequestDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> GetCurrentErasureRequest(Guid id, CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var current = await _mediator
+                .Send(new GetMyErasureRequestQuery(id), cancellationToken)
+                .ConfigureAwait(false);
+            if (current is null)
+                return NoContent();
+
+            return Ok(current);
+        }
+
+        /// <summary>
+        /// Resident-confirmed erase request. May await society approval or soft-erase immediately.
+        /// </summary>
+        [HttpPost("{id:guid}/erasure-requests")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(DataSubjectErasureRequestDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> CreateErasureRequest(
+            Guid id,
+            [FromBody] CreateErasureRequestDto body,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(body);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var token = ReadBearerToken();
+            var result = await _mediator
+                .Send(new CreateErasureRequestCommand(id, body.Confirmed, token), cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.Succeeded || result.Request is null)
+                return BadRequest(new { Message = result.Message, request = result.Request });
+
+            return Ok(result.Request);
+        }
+
         [HttpGet("{id:guid}/packages")]
         [MapToApiVersion(ApiVersions.V2)]
         [ProducesResponseType(typeof(List<ResidentPackageDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult> GetPackages(Guid id)
+        public async Task<ActionResult> GetPackages(Guid id, CancellationToken cancellationToken)
         {
-            var packages = await _mediator.Send(new GetResidentPackagesQuery(id)).ConfigureAwait(false);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var packages = await _mediator.Send(new GetResidentPackagesQuery(id), cancellationToken)
+                .ConfigureAwait(false);
             if (packages == null)
                 return NotFound();
 
@@ -619,6 +690,10 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                     ? (true, null)
                     : (false, StatusCode(StatusCodes.Status403Forbidden, new { Message = "This session belongs to another resident." }));
 
+            // Soft erase sets a revoke fence — do not recreate a legacy session for that resident.
+            if (await _residentSessions.IsRevokedAsync(residentId, cancellationToken).ConfigureAwait(false))
+                return (false, Unauthorized(new { Message = "This account was erased. Please sign in again." }));
+
             if (!_authOptions.AllowLegacyResidentSessions)
                 return (false, Unauthorized(new { Message = "Resident sign-in required." }));
 
@@ -638,5 +713,12 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             return (true, null);
         }
 
+        private string? ReadBearerToken()
+        {
+            var authorization = Request.Headers.Authorization.ToString();
+            return authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization["Bearer ".Length..].Trim()
+                : null;
+        }
     }
 }

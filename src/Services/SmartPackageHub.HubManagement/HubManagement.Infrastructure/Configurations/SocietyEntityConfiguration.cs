@@ -14,6 +14,8 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.Name).IsRequired().HasMaxLength(200);
             builder.Property(e => e.OnboardedAtUtc)
                 .HasDefaultValueSql("(now() AT TIME ZONE 'utc')");
+            builder.Property(e => e.OffboardedAtUtc);
+            builder.Ignore(e => e.IsLive);
             builder.Property(p => p.ContactEmail).HasMaxLength(150);
             builder.Property(p => p.Phone).HasMaxLength(50);
             builder.Property(e => e.OverdueAfterHours).IsRequired().HasDefaultValue(24);

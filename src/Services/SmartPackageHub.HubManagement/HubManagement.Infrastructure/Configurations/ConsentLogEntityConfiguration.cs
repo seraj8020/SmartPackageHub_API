@@ -12,6 +12,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.HasKey(e => e.Id);
 
             builder.Property(e => e.ResidentId).IsRequired();
+            builder.Property(e => e.UserId).IsRequired();
             builder.Property(e => e.SocietyId).IsRequired();
             builder.Property(e => e.AcceptedAtUtc).IsRequired();
             builder.Property(e => e.Channel).IsRequired().HasMaxLength(20);
@@ -22,10 +23,16 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.AnalyticsAccepted).IsRequired();
 
             builder.HasIndex(e => new { e.ResidentId, e.AcceptedAtUtc });
+            builder.HasIndex(e => e.UserId);
 
             builder.HasOne<Resident>()
                 .WithMany()
                 .HasForeignKey(e => e.ResidentId)
+                .IsRequired();
+
+            builder.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
                 .IsRequired();
 
             builder.HasOne<Society>()

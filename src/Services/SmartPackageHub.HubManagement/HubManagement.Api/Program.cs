@@ -120,6 +120,8 @@ services.Configure<ResidentSupportOptions>(
     builder.Configuration.GetSection(ResidentSupportOptions.SectionName));
 services.Configure<ConsentNoticeOptions>(
     builder.Configuration.GetSection(ConsentNoticeOptions.SectionName));
+services.Configure<RetentionPurgeOptions>(
+    builder.Configuration.GetSection(RetentionPurgeOptions.SectionName));
 services.AddSingleton<IFeatureFlags, FeatureFlagsService>();
 services.AddSingleton<HubManagement.Application.Auth.Services.PlatformAdminSessionStore>();
 services.AddSingleton<HubManagement.Application.Auth.Services.StaffSessionStore>();

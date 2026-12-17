@@ -30,6 +30,10 @@ namespace BankingApp.AccountManagement.Infrastructure.AutofacModules
                 .AsSelf()
                 .InstancePerLifetimeScope();
 
+            builder.RegisterType<ResidentSoftEraseService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
 // Register Automapper profiles
             var config = new MapperConfiguration(cfg =>
             {

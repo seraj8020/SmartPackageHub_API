@@ -32,19 +32,19 @@ namespace HubManagement.Application.Societies.Queries
                 return null;
 
             // Occupancy = Shelved + ReturnShelved only — filter in SQL, not after materializing history.
-            var shelvesTask = _shelves.ListAsync(
-                shelf => shelf.SocietyId == request.SocietyId,
-                noTracking: true);
-            var packagesTask = _packages.ListAsync(
-                package =>
-                    package.SocietyId == request.SocietyId &&
-                    package.ShelfId != null &&
-                    (package.Status == PackageStatus.Shelved || package.Status == PackageStatus.ReturnShelved),
-                noTracking: true);
-
-            await Task.WhenAll(shelvesTask, packagesTask).ConfigureAwait(false);
-            var shelves = await shelvesTask.ConfigureAwait(false);
-            var packages = await packagesTask.ConfigureAwait(false);
+            // Run sequentially: one scoped DbContext cannot run concurrent queries (EF throws).
+            var shelves = await _shelves.ListAsync(
+                    shelf => shelf.SocietyId == request.SocietyId,
+                    noTracking: true)
+                .ConfigureAwait(false);
+            var packages = await _packages.ListAsync(
+                    package =>
+                        package.SocietyId == request.SocietyId &&
+                        package.ShelfId != null &&
+                        (package.Status == PackageStatus.Shelved ||
+                         package.Status == PackageStatus.ReturnShelved),
+                    noTracking: true)
+                .ConfigureAwait(false);
 
             var packagesByShelf = packages
                 .Where(ShelfOccupancy.OccupiesSlot)

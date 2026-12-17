@@ -128,5 +128,21 @@ namespace HubManagement.Core.Hubs.Entities
         {
             return _memberships.Any(m => string.Equals(m.Status, "Active", StringComparison.Ordinal) && m.IsMembershipValid(currentTime));
         }
+
+        /// <summary>
+        /// Soft erase: remove identifying PII, deactivate the resident, keep the row for referential integrity.
+        /// Package/photo purge is deferred (ENG-DPDP-03).
+        /// </summary>
+        public void ApplySoftErasure(Guid erasureRequestId)
+        {
+            var token = erasureRequestId.ToString("N")[..8];
+            FullName = $"Erased Resident {token}";
+            PhoneNumber = $"000-{token}";
+            TowerWing = "N/A";
+            Unit = UnitNumber.Create("ERASED");
+            AvatarUrl = null;
+            IsActive = false;
+            IsMember = false;
+        }
     }
 }

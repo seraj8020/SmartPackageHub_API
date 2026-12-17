@@ -15,6 +15,7 @@ namespace HubManagement.Core.Hubs.Entities
 
         public string? Phone { get; private set; }
         public DateTime? OnboardedAtUtc { get; private set; }
+        public bool IsOffboarded { get; private set; }
 
         /// <summary>Hours after shelf assignment before a waiting package is overdue (default 24).</summary>
         public int OverdueAfterHours { get; private set; } = 24;
@@ -58,6 +59,8 @@ namespace HubManagement.Core.Hubs.Entities
                 ? value
                 : DateTime.SpecifyKind(value.ToUniversalTime(), DateTimeKind.Utc);
         }
+
+        public void MarkOffboarded() => IsOffboarded = true;
 
         public void Rename(string name)
         {

@@ -117,7 +117,8 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 ### What exists today
 
 - Privacy Policy: retain “as long as needed”; email for access/correction/deletion
-- No automated purge jobs documented in product
+- Resident request, approval, SLA pause tracking, immediate access lock, 60-day retention, and scheduled erasure purge are implemented for resident requests and society offboarding; broader legal retention schedules remain to be implemented.
+- Product decision for resident erasure approval is recorded in [`resident-erasure-dpa-decision.md`](resident-erasure-dpa-decision.md) and reflected in the published policy and admin Residents view.
 
 ### Suggested default schedule (confirm with counsel / society)
 
@@ -136,8 +137,8 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 |----|------|--------|-------|----------------|
 | T1 | Publish retention schedule in policy + DPA | ❌ Not done | Legal + Product | |
 | T2 | Implement scheduled purge jobs (OTP, photos, delivered pkgs) | ❌ Not done | Eng | Background worker / cron |
-| T3 | Society “offboard” / wipe request runbook | ❌ Not done | Ops + Eng | Pilot reset path exists informally |
-| T4 | In-app or ticketed **rights request** (access / correct / erase / withdraw) with SLA | ❌ Not done | Product + Eng | Today: email only |
+| T3 | Society “offboard” / wipe request runbook | ⚠️ Partial | Ops + Eng | Offboarding locks resident access and starts 60-day erasure retention; export/runbook still needed |
+| T4 | In-app or ticketed **rights request** (access / correct / erase / withdraw) with SLA, society approval queue, visible SLA pause, and durable approve/reject audit events | ⚠️ Partial | Product + Eng | Erasure request API, resident confirmation/status UI, admin queue, pause timestamps, audit events, 60-day retention, and scheduled purge implemented; broader data inventory remains |
 | T5 | Exportable resident data pack (machine-readable) | ❌ Not done | Eng | Rights assist |
 | T6 | Correct flat/phone via resident or admin without support-only path | ⚠️ Partial | Product | Admin can edit; self-serve limited |
 
@@ -200,7 +201,7 @@ Use these as GitHub / Linear issues; link PR IDs when done.
 - [ ] Signed DPA / processor agreement per society (**R1**)  
 - [ ] Standalone notice + consent logging (**N2**, **N4**)  
 - [ ] Retention schedule live in policy + purge jobs (**T1**, **T2**)  
-- [ ] Rights request path with SLA (**T4**)  
+- [ ] Rights request path for all rights and automated retention purge (**T4** partial implementation)
 - [ ] Incident playbook + notify clause (**B1**, **B2**)  
 - [ ] Counsel sign-off on Privacy Policy + notice  
 

@@ -17,6 +17,7 @@ using HubManagement.Api.SeedDataModel;
 using System.IO.Compression;
 using HubManagement.Application.Intake.Services;
 using SmartPackageHub.Common.ConfigOptions;
+using SmartPackageHub.HubManagement.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -88,6 +89,7 @@ services.AddSingleton<IntakeNotificationChannel>();
 services.AddParcelPhotoStore(builder.Configuration);
 services.AddOutboundMessaging(builder.Configuration);
 services.AddHubManagementWorkers();
+services.AddHostedService<ResidentErasurePurgeWorker>();
 services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -199,6 +201,7 @@ app.UseCors(options =>
 });
 //This is Required when we are doing ssl communication
 app.UseRouting();
+app.UseMiddleware<ResidentAccessGuardMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapHealthChecks("healthz");

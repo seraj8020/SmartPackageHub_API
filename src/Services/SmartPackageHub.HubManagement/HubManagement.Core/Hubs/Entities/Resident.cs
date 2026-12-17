@@ -128,5 +128,18 @@ namespace HubManagement.Core.Hubs.Entities
         {
             return _memberships.Any(m => string.Equals(m.Status, "Active", StringComparison.Ordinal) && m.IsMembershipValid(currentTime));
         }
+
+        public void ErasePersonalData()
+        {
+            FullName = "Erased resident";
+            PhoneNumber = null;
+            TowerWing = null;
+            Unit = UnitNumber.Create("ERASED");
+            AvatarUrl = null;
+            IsMember = false;
+            IsActive = false;
+        }
+
+        public void LockForErasureRetention() => IsActive = false;
     }
 }

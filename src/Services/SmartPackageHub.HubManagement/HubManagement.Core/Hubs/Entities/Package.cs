@@ -177,6 +177,13 @@ namespace HubManagement.Core.Hubs.Entities
             ResidentId = residentId;
         }
 
+        public void EraseRecipientPersonalData()
+        {
+            RecipientName = "Erased resident";
+            TowerWing = "ERASED";
+            FlatNumber = UnitNumber.Create("ERASED");
+        }
+
         public void ApplyVacationHold(Guid holdId)
         {
             VacationHoldId = holdId;

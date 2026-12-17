@@ -1,4 +1,5 @@
 using HubManagement.Core.Hubs.ValueObjects;
+using HubManagement.Core.Hubs.Models;
 using SmartPackageHub.Domains.Abstractions.Entities;
 using System.ComponentModel.DataAnnotations;
 
@@ -95,6 +96,30 @@ namespace HubManagement.Core.Hubs.Entities
                 throw new ArgumentException("Status is required.", nameof(status));
 
             Status = status.Trim();
+        }
+
+        public void EraseResidentPersonalData()
+        {
+            if (Role.Type != RoleType.Resident) throw new InvalidOperationException("Only resident accounts can be erased by this operation.");
+            Username = $"erased-{Id:N}";
+            ContactInfo = ContactInfo.Create($"erased-{Id:N}@invalid.local");
+            PhoneNumber = null;
+            PasswordHash = null;
+            Status = "Erased";
+        }
+
+        public void LockResidentAccountForErasureRetention()
+        {
+            if (Role.Type != RoleType.Resident) throw new InvalidOperationException("Only resident accounts can be locked by this operation.");
+            PasswordHash = null;
+            Status = "ErasureRetention";
+        }
+
+        public void LockAdminAccountForSocietyOffboarding()
+        {
+            if (Role.Type != RoleType.Admin) throw new InvalidOperationException("Only admin accounts can be locked by this operation.");
+            PasswordHash = null;
+            Status = "Offboarded";
         }
 
         private static string? NormalizePhone(string? phoneNumber)

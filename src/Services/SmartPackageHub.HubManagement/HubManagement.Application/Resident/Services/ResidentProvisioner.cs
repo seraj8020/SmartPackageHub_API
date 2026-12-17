@@ -26,7 +26,9 @@ namespace HubManagement.Application.HubResidents.Services
             bool isMember,
             Uri? picUrl,
             bool isActive,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IRepository<ConsentLog>? consentLogs = null,
+            ConsentLog? consentLog = null)
         {
             if (societyId == Guid.Empty)
                 return new AddResidentResult(false, false, null, "Society is required.");
@@ -100,6 +102,26 @@ namespace HubManagement.Application.HubResidents.Services
                     picUrl,
                     isActive);
                 residents.Insert(resident);
+
+                if (consentLog is not null)
+                {
+                    if (consentLogs is null)
+                        throw new InvalidOperationException("Consent log repository is required when recording consent.");
+
+                    // Rebuild with the real resident id (Create already assigned Id on entity).
+                    var recorded = ConsentLog.Create(
+                        resident.Id,
+                        societyId,
+                        consentLog.AcceptedAtUtc,
+                        consentLog.Channel,
+                        consentLog.NoticeVersion,
+                        consentLog.PolicyVersion,
+                        consentLog.CoreServiceAccepted,
+                        consentLog.MarketingAccepted,
+                        consentLog.AnalyticsAccepted);
+                    consentLogs.Insert(recorded);
+                }
+
                 await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new AddResidentResult(true, false, resident.Id, "Resident registered.");
             }

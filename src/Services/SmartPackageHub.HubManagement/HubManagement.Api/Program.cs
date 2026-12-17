@@ -118,6 +118,8 @@ services.Configure<AnalyticsRollupOptions>(
     builder.Configuration.GetSection(AnalyticsRollupOptions.SectionName));
 services.Configure<ResidentSupportOptions>(
     builder.Configuration.GetSection(ResidentSupportOptions.SectionName));
+services.Configure<ConsentNoticeOptions>(
+    builder.Configuration.GetSection(ConsentNoticeOptions.SectionName));
 services.AddSingleton<IFeatureFlags, FeatureFlagsService>();
 services.AddSingleton<HubManagement.Application.Auth.Services.PlatformAdminSessionStore>();
 services.AddSingleton<HubManagement.Application.Auth.Services.StaffSessionStore>();

@@ -59,8 +59,8 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 
 - [x] Hosted Privacy Policy (`SmartPackageHub_UI/public/privacy-policy.html`)
 - [x] Resident login checkbox: Terms + Privacy (Mobile + UI)
-- [ ] Standalone DPDP-style notice (itemised data + purpose + withdraw link)
-- [ ] Granular consents (e.g. marketing / analytics separate from core service)
+- [x] Standalone DPDP-style notice (itemised data + purpose + withdraw link) — Mobile + UI
+- [x] Granular consents (marketing / analytics separate from core service)
 - [ ] Easy in-app withdraw / revoke
 
 ### Checklist
@@ -68,9 +68,9 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 | ID | Item | Status | Owner | Notes / ticket |
 |----|------|--------|-------|----------------|
 | N1 | Replace pilot-only policy wording for production societies | ⚠️ Partial | Legal + Product | Keep pilot banner only on QA builds |
-| N2 | Standalone **privacy notice** UI before/at first login (itemised + purposes) | ❌ Not done | Product + Mobile/UI | Link withdraw + rights |
-| N3 | Split **core service** consent from optional (analytics, marketing SMS) | ❌ Not done | Product | Do not gate mailroom on marketing |
-| N4 | Record consent event (who, when, version of notice/policy) | ❌ Not done | Eng | Persist `ConsentLog` / audit |
+| N2 | Standalone **privacy notice** UI before/at first login (itemised + purposes) | ✅ Done (SPH-116) | Product + Mobile/UI | Register + login + version gate |
+| N3 | Split **core service** consent from optional (analytics, marketing SMS) | ✅ Done (SPH-116) | Product | Optional toggles not required for parcels |
+| N4 | Record consent event (who, when, version of notice/policy) | ✅ Done (SPH-116) | Eng | `ConsentLogs` + channel Web/Mobile |
 | N5 | Withdraw path as easy as accept (settings toggle + API) | ❌ Not done | Eng + Product | |
 | N6 | Staff / admin onboarding acknowledgement of data handling duties | ❌ Not done | Ops | |
 

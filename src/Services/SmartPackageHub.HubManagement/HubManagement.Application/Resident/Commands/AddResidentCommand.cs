@@ -17,5 +17,6 @@ namespace HubManagement.Application.HubResidents.Commands
         string flatnumber,
         bool isMember,
         Uri? picUrl,
-        bool isActive) : ICreateCommand<AddResidentResult>;
+        bool isActive,
+        ResidentConsentAcceptanceDto? consent = null) : ICreateCommand<AddResidentResult>;
 }

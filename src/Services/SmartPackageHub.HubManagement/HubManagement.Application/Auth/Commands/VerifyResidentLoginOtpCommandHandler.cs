@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using HubManagement.Application.Auth.DTOs;
 using HubManagement.Application.Auth.Services;
+using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -23,18 +24,21 @@ namespace HubManagement.Application.Auth.Commands
         private readonly IRepository<Resident> _residents;
         private readonly IMemoryCache _cache;
         private readonly ResidentSessionStore _residentSessions;
+        private readonly ResidentConsentService _consent;
         private readonly ILogger<VerifyResidentLoginOtpCommandHandler> _logger;
 
         public VerifyResidentLoginOtpCommandHandler(
             IRepository<Resident> residents,
             IMemoryCache cache,
             ResidentSessionStore residentSessions,
+            ResidentConsentService consent,
             ILogger<VerifyResidentLoginOtpCommandHandler> logger,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _residents = residents;
             _cache = cache;
             _residentSessions = residentSessions;
+            _consent = consent;
             _logger = logger;
         }
 
@@ -77,6 +81,8 @@ namespace HubManagement.Application.Auth.Commands
             }
 
             _cache.Remove(cacheKey);
+            var status = await _consent.GetStatusAsync(resident.Id, cancellationToken)
+                .ConfigureAwait(false);
             var result = new ResidentLoginResult(
                 true,
                 false,
@@ -88,7 +94,8 @@ namespace HubManagement.Application.Auth.Commands
                 resident.TowerWing,
                 resident.Unit?.Value,
                 "Resident",
-                "Signed in.");
+                "Signed in.",
+                status.ConsentRequired);
             try
             {
                 await _residentSessions.SetSessionAsync(

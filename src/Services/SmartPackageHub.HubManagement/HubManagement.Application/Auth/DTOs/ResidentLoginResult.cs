@@ -11,5 +11,6 @@ namespace HubManagement.Application.Auth.DTOs
         string? TowerWing,
         string? FlatNumber,
         string Role,
-        string Message);
+        string Message,
+        bool ConsentRequired = false);
 }

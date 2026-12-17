@@ -1,5 +1,6 @@
 using Autofac;
 using AutoMapper;
+using HubManagement.Application.HubResidents.Services;
 using MediatR;
 using MediatR.NotificationPublishers;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,6 +25,10 @@ namespace BankingApp.AccountManagement.Infrastructure.AutofacModules
             builder.RegisterAssemblyTypes(ThisAssembly)
                 .AsClosedTypesOf(typeof(IRequestHandler<,>))
                 .AsSelf();
+
+            builder.RegisterType<ResidentConsentService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
 
 // Register Automapper profiles
             var config = new MapperConfiguration(cfg =>

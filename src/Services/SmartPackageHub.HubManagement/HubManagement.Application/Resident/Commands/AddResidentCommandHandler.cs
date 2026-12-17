@@ -18,16 +18,22 @@ namespace HubManagement.Application.HubResidents.Commands
 
         private readonly IRepository<Resident> _repository;
         private readonly IRepository<User> _users;
+        private readonly IRepository<ConsentLog> _consentLogs;
+        private readonly ResidentConsentService _consent;
         private readonly ILogger<AddResidentCommandHandler> _logger;
 
         public AddResidentCommandHandler(
             IRepository<Resident> repository,
             IRepository<User> users,
+            IRepository<ConsentLog> consentLogs,
+            ResidentConsentService consent,
             ILogger<AddResidentCommandHandler> logger,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _repository = repository;
             _users = users;
+            _consentLogs = consentLogs;
+            _consent = consent;
             _logger = logger;
         }
 
@@ -36,6 +42,23 @@ namespace HubManagement.Application.HubResidents.Commands
             CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(request);
+
+            // Self-registration (empty userId) must record informed consent.
+            var selfRegistration = request.userId == Guid.Empty;
+            var validationError = _consent.ValidateAcceptance(request.consent, required: selfRegistration);
+            if (validationError is not null)
+                return new AddResidentResult(false, false, null, validationError);
+
+            ConsentLog? pendingConsent = null;
+            if (request.consent is not null)
+            {
+                // Temporary ids; provisioner rewrites ResidentId after create.
+                pendingConsent = ResidentConsentService.CreateLog(
+                    Guid.NewGuid(),
+                    request.societyId,
+                    request.consent,
+                    DateTime.UtcNow);
+            }
 
             var result = await ResidentProvisioner.ProvisionAsync(
                 _repository,
@@ -50,7 +73,9 @@ namespace HubManagement.Application.HubResidents.Commands
                 request.isMember,
                 request.picUrl,
                 request.isActive,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                _consentLogs,
+                pendingConsent).ConfigureAwait(false);
 
             if (result.Succeeded && result.Id is Guid residentId)
                 LogCreatedResident(_logger, residentId, null);

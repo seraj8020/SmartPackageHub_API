@@ -101,6 +101,60 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             return Ok(profile);
         }
 
+        /// <summary>
+        /// Whether this resident must accept the current privacy notice (missing or outdated ConsentLog).
+        /// </summary>
+        [HttpGet("{id:guid}/consent-status")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(ResidentConsentStatusDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult> GetConsentStatus(Guid id, CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var status = await _mediator
+                .Send(new GetResidentConsentStatusQuery(id), cancellationToken)
+                .ConfigureAwait(false);
+            if (status is null)
+                return NotFound();
+
+            return Ok(status);
+        }
+
+        /// <summary>
+        /// Record informed consent (first login or notice/policy version change).
+        /// </summary>
+        [HttpPost("{id:guid}/consent")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(ResidentConsentStatusDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> SaveConsent(
+            Guid id,
+            [FromBody] ResidentConsentAcceptanceDto consent,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(consent);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var result = await _mediator
+                .Send(new SaveResidentConsentCommand(id, consent), cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.Succeeded || result.Status is null)
+                return BadRequest(new { Message = result.Message });
+
+            return Ok(result.Status);
+        }
+
         [HttpGet("{id:guid}/packages")]
         [MapToApiVersion(ApiVersions.V2)]
         [ProducesResponseType(typeof(List<ResidentPackageDto>), StatusCodes.Status200OK)]

@@ -86,6 +86,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 result.TowerWing,
                 result.FlatNumber,
                 result.Role,
+                result.ConsentRequired,
                 Message = result.Message
             });
         }

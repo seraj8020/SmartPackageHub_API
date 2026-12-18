@@ -88,6 +88,7 @@ services.AddSingleton<IntakeNotificationChannel>();
 services.AddParcelPhotoStore(builder.Configuration);
 services.AddOutboundMessaging(builder.Configuration);
 services.AddHubManagementWorkers();
+services.AddHostedService<DeliveredPhotoRetentionWorker>();
 services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

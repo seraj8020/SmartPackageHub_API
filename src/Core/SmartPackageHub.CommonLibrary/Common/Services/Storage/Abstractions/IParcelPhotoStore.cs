@@ -41,5 +41,8 @@ namespace SmartPackageHub.Common.Services.Storage.Abstractions
 
         /// <summary>Reads raw bytes for a stored object key when a signed URL is unavailable (local/dev).</summary>
         Task<byte[]?> ReadBytesAsync(string storageKey, CancellationToken cancellationToken = default);
+
+        /// <summary>Deletes a stored object and its sidecars; succeeds when they are already absent.</summary>
+        Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default);
     }
 }

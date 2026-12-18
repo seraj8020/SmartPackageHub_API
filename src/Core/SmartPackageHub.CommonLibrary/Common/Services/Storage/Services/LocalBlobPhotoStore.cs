@@ -199,6 +199,21 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
         }
 
+        public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ArgumentException.ThrowIfNullOrWhiteSpace(storageKey);
+            var path = PhysicalPath(storageKey.Trim());
+            if (File.Exists(path)) File.Delete(path);
+            // Arrival uploads also have metadata and link sidecars.
+            foreach (var suffix in new[] { ".meta.json", ".link" })
+            {
+                var sidecar = path + suffix;
+                if (File.Exists(sidecar)) File.Delete(sidecar);
+            }
+            return Task.CompletedTask;
+        }
+
         private string PhysicalPath(string key) =>
             Path.Combine(_root, key.Replace('/', Path.DirectorySeparatorChar));
 

@@ -134,8 +134,8 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 
 | ID | Item | Status | Owner | Notes / ticket |
 |----|------|--------|-------|----------------|
-| T1 | Publish retention schedule in policy + DPA | ❌ Not done | Legal + Product | |
-| T2 | Implement scheduled purge jobs (OTP, photos, delivered pkgs) | ❌ Not done | Eng | Background worker / cron |
+| T1 | Publish retention schedule in policy + DPA | ✅ Partial | Legal + Product | Delivered pkgs 12–24 mo (default 24) stated in privacy policy + consent; DPA still to confirm |
+| T2 | Implement scheduled purge jobs (OTP, photos, delivered pkgs) | ✅ Partial | Eng | Delivered-package RetentionPurgeWorker + AuditLog summary (ENG-DPDP-03); OTP/photo-only clocks still open |
 | T3 | Society “offboard” / wipe request runbook | ❌ Not done | Ops + Eng | Pilot reset path exists informally |
 | T4 | In-app or ticketed **rights request** (access / correct / erase / withdraw) with SLA | ⚠️ Partial | Product + Eng | Erase + society approval (US-SPH-04) in Mobile + admin; access/correct/withdraw still open. See `docs/dpa-erasure-approval-decision.md` |
 | T5 | Exportable resident data pack (machine-readable) | ❌ Not done | Eng | Rights assist |
@@ -174,7 +174,8 @@ Use these as GitHub / Linear issues; link PR IDs when done.
 
 1. **ENG-DPDP-01** — `ConsentLog` entity + API: notice version, timestamp, channel, principal id  
 2. **ENG-DPDP-02** — Standalone privacy notice screen (Mobile + UI) with withdraw entry point  
-3. **ENG-DPDP-03** — Retention config + purge job for OTPs, photos (GCS), delivered packages  
+3. **ENG-DPDP-03** — Retention config + purge job for OTPs, photos (GCS), delivered packages — **delivered packages shipped** (society 12–24 mo, anonymise/hard-delete, audited worker); OTP/photo-only schedules still open  
+ 
 4. **ENG-DPDP-04** — Resident rights request API + admin queue (access / erase) — **erase + society approval shipped (soft erase)**; access/export still open  
 5. **ENG-DPDP-05** — Audit events: photo access, OTP regenerate, collector authorize/revoke  
 6. **ENG-DPDP-06** — Authorized-collector disclosure copy + optional collector age confirmation  

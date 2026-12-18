@@ -83,6 +83,15 @@ namespace HubManagement.Core.Hubs.Entities
                 notes);
         }
 
+        public void ScrubForRetention()
+        {
+            FromZone = null;
+            ToZone = null;
+            LocationLabel = "REDACTED";
+            StaffUsername = null;
+            Notes = null;
+        }
+
         private static string? Truncate(string? value, int max)
         {
             if (string.IsNullOrWhiteSpace(value))

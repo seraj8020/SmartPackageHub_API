@@ -25,11 +25,14 @@ namespace HubManagement.Application.DeliverySlots.Commands
                 new EventId(2, nameof(BookDeliverySlotCommandHandler)),
                 "Saved delivery preference {Method} for package {PackageId}");
 
+        private const string FallbackTimeZoneId = "Asia/Kolkata";
+
         private readonly IRepository<Package> _packages;
         private readonly IRepository<DeliverySlot> _slots;
         private readonly IRepository<SocietyDeliverySlotWindow> _windows;
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<VacationHold> _vacationHolds;
+        private readonly IRepository<Society> _societies;
         private readonly ILogger<BookDeliverySlotCommandHandler> _logger;
 
         public BookDeliverySlotCommandHandler(
@@ -38,6 +41,7 @@ namespace HubManagement.Application.DeliverySlots.Commands
             IRepository<SocietyDeliverySlotWindow> windows,
             IRepository<Resident> residents,
             IRepository<VacationHold> vacationHolds,
+            IRepository<Society> societies,
             ILogger<BookDeliverySlotCommandHandler> logger,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
@@ -46,6 +50,7 @@ namespace HubManagement.Application.DeliverySlots.Commands
             _windows = windows;
             _residents = residents;
             _vacationHolds = vacationHolds;
+            _societies = societies;
             _logger = logger;
         }
 
@@ -119,6 +124,10 @@ namespace HubManagement.Application.DeliverySlots.Commands
                 };
             }
 
+            var pastBlock = await TryBlockPastOrStartedWindowAsync(request, matchedWindow).ConfigureAwait(false);
+            if (pastBlock is not null)
+                return pastBlock;
+
             var vacationBlock = await TryBlockForVacationHoldAsync(package, request).ConfigureAwait(false);
             if (vacationBlock is not null)
                 return vacationBlock;
@@ -138,45 +147,24 @@ namespace HubManagement.Application.DeliverySlots.Commands
                 package.SetPreferredDeliveryMethod("DoorDelivery");
                 _packages.Update(package);
                 await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
-                return new BookDeliverySlotResult
-                {
-                    Found = true,
-                    Succeeded = true,
-                    Message = "Door delivery slot already booked for this window.",
-                    Slot = Map(activeForPackage, package),
-                };
+                return SuccessWithAttempts(
+                    "Door delivery slot already booked for this window.",
+                    Map(activeForPackage, package),
+                    CountResidentBookings(request.PackageId));
             }
 
-            var dayStart = request.WindowStart.Date;
-            var dayEnd = dayStart.AddDays(1);
-            // Keep the predicate EF-translatable (no IsSystemDefault() call in the expression tree).
-            // Exclude this package's current booking so residents can change windows freely.
-            var bookedInWindow = _slots
-                .FetchMulti(slot =>
-                    slot.SocietyId == request.SocietyId &&
-                    slot.Status != DeliverySlotWindows.StatusCancelled &&
-                    slot.Status != DeliverySlotWindows.StatusDefault &&
-                    slot.WindowStart >= dayStart &&
-                    slot.WindowStart < dayEnd &&
-                    slot.WindowStart == request.WindowStart &&
-                    slot.WindowEnd == request.WindowEnd &&
-                    slot.PackageId != request.PackageId)
-                .Count();
-
-            if (bookedInWindow >= matchedWindow.Capacity)
-            {
-                return new BookDeliverySlotResult
-                {
-                    Found = true,
-                    Conflict = true,
-                    Succeeded = false,
-                    Message = "This delivery window is full.",
-                };
-            }
+            var capacityBlock = TryBlockFullWindow(request, matchedWindow);
+            if (capacityBlock is not null)
+                return capacityBlock;
 
             // Replace default or previous booked window; cancelled rows stay as audit history.
             var isReschedule = activeForPackage is not null &&
                 !DeliverySlotWindows.IsSystemDefault(activeForPackage.Status);
+            var priorResidentBookings = CountResidentBookings(request.PackageId);
+            var limitBlock = TryBlockRescheduleLimit(priorResidentBookings);
+            if (limitBlock is not null)
+                return limitBlock;
+
             if (activeForPackage is not null)
                 activeForPackage.Cancel();
 
@@ -195,16 +183,86 @@ namespace HubManagement.Application.DeliverySlots.Commands
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
             LogSlotBooked(_logger, slot.Id, package.Id, null);
 
+            var usedAfter = priorResidentBookings + 1;
+            return SuccessWithAttempts(
+                isReschedule ? "Door delivery schedule updated." : "Door delivery slot booked.",
+                Map(slot, package),
+                usedAfter);
+        }
+
+        private BookDeliverySlotResult? TryBlockFullWindow(
+            BookDeliverySlotRequest request,
+            DeliverySlotWindowDefinition matchedWindow)
+        {
+            var dayStart = request.WindowStart.Date;
+            var dayEnd = dayStart.AddDays(1);
+            var bookedInWindow = _slots
+                .FetchMulti(slot =>
+                    slot.SocietyId == request.SocietyId &&
+                    slot.Status != DeliverySlotWindows.StatusCancelled &&
+                    slot.Status != DeliverySlotWindows.StatusDefault &&
+                    slot.WindowStart >= dayStart &&
+                    slot.WindowStart < dayEnd &&
+                    slot.WindowStart == request.WindowStart &&
+                    slot.WindowEnd == request.WindowEnd &&
+                    slot.PackageId != request.PackageId)
+                .Count();
+
+            if (bookedInWindow < matchedWindow.Capacity)
+                return null;
+
+            return new BookDeliverySlotResult
+            {
+                Found = true,
+                Conflict = true,
+                Succeeded = false,
+                Message = "This delivery window is full.",
+            };
+        }
+
+        private static BookDeliverySlotResult? TryBlockRescheduleLimit(int priorResidentBookings)
+        {
+            if (priorResidentBookings < DeliverySlotWindows.MaxResidentBookingsPerPackage)
+                return null;
+
+            return new BookDeliverySlotResult
+            {
+                Found = true,
+                Succeeded = false,
+                Message =
+                    $"You've used all {DeliverySlotWindows.MaxResidentBookingsPerPackage} delivery schedule changes for this package.",
+                ResidentBookingCount = priorResidentBookings,
+                RemainingRescheduleAttempts = 0,
+                MaxRescheduleAttempts = DeliverySlotWindows.MaxResidentBookingsPerPackage,
+            };
+        }
+
+        private static BookDeliverySlotResult SuccessWithAttempts(
+            string leadMessage,
+            DeliverySlotDto slot,
+            int usedCount)
+        {
+            var remaining = Math.Max(0, DeliverySlotWindows.MaxResidentBookingsPerPackage - usedCount);
+            var remainingLabel = remaining == 1 ? "1 attempt left" : $"{remaining} attempts left";
             return new BookDeliverySlotResult
             {
                 Found = true,
                 Succeeded = true,
-                Message = isReschedule
-                    ? "Door delivery schedule updated."
-                    : "Door delivery slot booked.",
-                Slot = Map(slot, package),
+                Message = $"{leadMessage} {remainingLabel} for rescheduling.",
+                Slot = slot,
+                ResidentBookingCount = usedCount,
+                RemainingRescheduleAttempts = remaining,
+                MaxRescheduleAttempts = DeliverySlotWindows.MaxResidentBookingsPerPackage,
             };
         }
+
+        private int CountResidentBookings(Guid packageId) =>
+            _slots.FetchMulti(
+                    slot =>
+                        slot.PackageId == packageId &&
+                        slot.SlotKind == DeliverySlot.KindBooked,
+                    noTracking: true)
+                .Count();
 
         private async Task<BookDeliverySlotResult?> ValidatePackageAndResidentAsync(
             Package? package,
@@ -273,6 +331,52 @@ namespace HubManagement.Application.DeliverySlots.Commands
             if (string.Equals(method, "CounterPickup", StringComparison.OrdinalIgnoreCase))
                 return "CounterPickup";
             return "DoorDelivery";
+        }
+
+        private async Task<BookDeliverySlotResult?> TryBlockPastOrStartedWindowAsync(
+            BookDeliverySlotRequest request,
+            DeliverySlotWindowDefinition matchedWindow)
+        {
+            var society = await _societies.GetByIdAsync(request.SocietyId).ConfigureAwait(false);
+            var timeZone = ResolveTimeZone(society?.TimeZoneId);
+            var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timeZone);
+            var localToday = DateOnly.FromDateTime(localNow);
+            // Availability stores window days as UTC calendar dates with local wall-clock hours.
+            var bookingDay = DateOnly.FromDateTime(request.WindowStart);
+
+            if (bookingDay < localToday ||
+                (bookingDay == localToday && matchedWindow.Start <= localNow.TimeOfDay))
+            {
+                return new BookDeliverySlotResult
+                {
+                    Found = true,
+                    Succeeded = false,
+                    Message = "That delivery window has already started or passed. Choose a later window.",
+                };
+            }
+
+            return null;
+        }
+
+        private static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
+        {
+            if (!string.IsNullOrWhiteSpace(timeZoneId) &&
+                TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var zone))
+            {
+                return zone;
+            }
+
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(FallbackTimeZoneId, out var fallback))
+                return fallback;
+
+            if (TimeZoneInfo.TryFindSystemTimeZoneById("India Standard Time", out var windowsIndia))
+                return windowsIndia;
+
+            return TimeZoneInfo.CreateCustomTimeZone(
+                FallbackTimeZoneId,
+                TimeSpan.FromHours(5.5),
+                FallbackTimeZoneId,
+                FallbackTimeZoneId);
         }
 
         private async Task<BookDeliverySlotResult?> TryBlockForVacationHoldAsync(

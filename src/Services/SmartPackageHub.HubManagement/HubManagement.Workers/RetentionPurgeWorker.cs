@@ -1,3 +1,4 @@
+using HubManagement.Application.Retention.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -7,7 +8,7 @@ using SmartPackageHub.Common.ConfigOptions;
 namespace HubManagement.Workers
 {
     /// <summary>
-    /// Placeholder for post-retention automated erase (Origin=RetentionPurge, no society approval).
+    /// ENG-DPDP-03: delivered-package retention anonymise/hard-delete after society window.
     /// Safe no-op while <see cref="RetentionPurgeOptions.Enabled"/> is false.
     /// </summary>
     public sealed class RetentionPurgeWorker : BackgroundService
@@ -16,7 +17,19 @@ namespace HubManagement.Workers
             LoggerMessage.Define(
                 LogLevel.Debug,
                 new EventId(1, nameof(RetentionPurgeWorker)),
-                "Retention purge worker idle (disabled or no candidates).");
+                "Retention purge worker idle (disabled).");
+
+        private static readonly Action<ILogger, int, int, int, Exception?> LogCompleted =
+            LoggerMessage.Define<int, int, int>(
+                LogLevel.Information,
+                new EventId(2, nameof(RetentionPurgeWorker)),
+                "Retention purge worker finished: candidates={Candidates} anonymised={Anonymised} deleted={Deleted}");
+
+        private static readonly Action<ILogger, Exception?> LogFailed =
+            LoggerMessage.Define(
+                LogLevel.Warning,
+                new EventId(3, nameof(RetentionPurgeWorker)),
+                "Retention purge worker failed");
 
         private readonly IServiceScopeFactory _scopes;
         private readonly IOptionsMonitor<RetentionPurgeOptions> _options;
@@ -38,16 +51,29 @@ namespace HubManagement.Workers
             {
                 var opts = _options.CurrentValue;
                 var delay = TimeSpan.FromMinutes(Math.Max(5, opts.PollMinutes));
-                if (!opts.Enabled)
+
+                try
                 {
-                    LogIdle(_logger, null);
+                    if (!opts.Enabled)
+                    {
+                        LogIdle(_logger, null);
+                    }
+                    else
+                    {
+                        using var scope = _scopes.CreateScope();
+                        var service = scope.ServiceProvider.GetRequiredService<DeliveredPackageRetentionService>();
+                        var summary = await service.RunAsync(stoppingToken).ConfigureAwait(false);
+                        LogCompleted(
+                            _logger,
+                            summary.CandidatesFound,
+                            summary.AnonymisedCount,
+                            summary.HardDeletedCount,
+                            null);
+                    }
                 }
-                else
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    // ENG-DPDP-03: scan retention-expired candidates and create
-                    // DataSubjectErasureRequest with Origin=RetentionPurge.
-                    using var scope = _scopes.CreateScope();
-                    LogIdle(_logger, null);
+                    LogFailed(_logger, ex);
                 }
 
                 try

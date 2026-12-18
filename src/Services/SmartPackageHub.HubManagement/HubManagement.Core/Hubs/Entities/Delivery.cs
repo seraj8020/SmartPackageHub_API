@@ -88,5 +88,11 @@ namespace HubManagement.Core.Hubs.Entities
             if (!string.IsNullOrWhiteSpace(notes))
                 Notes = notes.Trim();
         }
+
+        public void ScrubForRetention()
+        {
+            Notes = "REDACTED";
+            OtpLogId = null;
+        }
     }
 }

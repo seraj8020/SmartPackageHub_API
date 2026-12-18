@@ -1,6 +1,9 @@
 namespace HubManagement.Application.Societies.DTOs
 {
-    /// <summary>Current Shelved + ReturnShelved occupancy (excludes Dispatched / Delivered).</summary>
+    /// <summary>
+    /// Shelf occupancy. Default: Shelved + ReturnShelved.
+    /// With IncludeDispatchedReserved: also Dispatched packages that still reference the shelf.
+    /// </summary>
     public sealed class ShelfInventoryDto
     {
         public Guid Id { get; set; }

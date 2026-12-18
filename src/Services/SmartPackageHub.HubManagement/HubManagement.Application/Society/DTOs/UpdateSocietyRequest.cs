@@ -8,5 +8,11 @@ namespace HubManagement.Application.Societies.DTOs
         public AddressData? Address { get; set; }
         public string? ContactEmail { get; set; }
         public string? Phone { get; set; }
+
+        /// <summary>Optional 12–24 month delivered-package retention override.</summary>
+        public int? DeliveredPackageRetentionMonths { get; set; }
+
+        /// <summary>Optional Anonymise or HardDelete.</summary>
+        public string? DeliveredPackagePostRetentionAction { get; set; }
     }
 }

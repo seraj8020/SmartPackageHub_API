@@ -39,6 +39,9 @@ namespace HubManagement.Core.Hubs.Entities
         public PackageIntake PackageIntake { get; private set; } = null!;
         public DateTime RecievedAt { get; private set; }
 
+        /// <summary>Set when delivered-package retention anonymise/hard-delete has been applied.</summary>
+        public DateTime? RetentionPurgedAtUtc { get; private set; }
+
         private readonly List<PackageImage> _images = new();
         public IReadOnlyCollection<PackageImage> Images => _images.AsReadOnly();
 
@@ -294,6 +297,32 @@ namespace HubManagement.Core.Hubs.Entities
                 PackageReturnStatus.ReturnClosed => PackageStatus.ReturnClosed,
                 _ => throw new ArgumentOutOfRangeException(nameof(returnStatus), returnStatus, null),
             };
+        }
+
+        /// <summary>
+        /// Scrubs resident-identifying fields after retention expiry. Keeps status/dates/ids for aggregates.
+        /// </summary>
+        public void AnonymiseForRetention(DateTime purgedAtUtc)
+        {
+            if (RetentionPurgedAtUtc.HasValue)
+                return;
+
+            RecipientName = "REDACTED";
+            TowerWing = "REDACTED";
+            FlatNumber = UnitNumber.Create("REDACTED");
+            ResidentId = null;
+            CourierAwb = "REDACTED";
+            PreferredDeliveryMethod = null;
+            VacationHoldId = null;
+            ShelfId = null;
+            ShelfAssignedAtUtc = null;
+            SecureBagId = null;
+            RetentionPurgedAtUtc = DateTime.SpecifyKind(purgedAtUtc, DateTimeKind.Utc);
+        }
+
+        public void MarkRetentionPurged(DateTime purgedAtUtc)
+        {
+            RetentionPurgedAtUtc = DateTime.SpecifyKind(purgedAtUtc, DateTimeKind.Utc);
         }
     }
 }

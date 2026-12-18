@@ -1,6 +1,7 @@
 using Autofac;
 using AutoMapper;
 using HubManagement.Application.HubResidents.Services;
+using HubManagement.Application.Retention.Services;
 using MediatR;
 using MediatR.NotificationPublishers;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,6 +32,10 @@ namespace BankingApp.AccountManagement.Infrastructure.AutofacModules
                 .InstancePerLifetimeScope();
 
             builder.RegisterType<ResidentSoftEraseService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
+            builder.RegisterType<DeliveredPackageRetentionService>()
                 .AsSelf()
                 .InstancePerLifetimeScope();
 

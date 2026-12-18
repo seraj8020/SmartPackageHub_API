@@ -96,5 +96,13 @@ namespace HubManagement.Core.Hubs.Entities
                 capturedAtUtc,
                 string.IsNullOrWhiteSpace(signedByName) ? null : signedByName.Trim());
         }
+
+        public void ScrubForRetention()
+        {
+            SignedByName = null;
+            StorageKey = "purged";
+            SHA256Hash = "purged";
+            ByteSize = 0;
+        }
     }
 }

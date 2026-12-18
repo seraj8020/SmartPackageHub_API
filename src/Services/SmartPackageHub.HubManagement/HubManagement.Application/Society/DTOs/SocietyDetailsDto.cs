@@ -15,6 +15,8 @@ namespace HubManagement.Application.Societies.DTOs
         public string? ContactEmail { get; set; }
         public string? Phone { get; set; }
         public DateTime? OnboardedAtUtc { get; set; }
+        public int DeliveredPackageRetentionMonths { get; set; } = 24;
+        public string DeliveredPackagePostRetentionAction { get; set; } = "Anonymise";
 
         public static SocietyDetailsDto From(Society society)
         {
@@ -37,7 +39,9 @@ namespace HubManagement.Application.Societies.DTOs
                 Address = string.Join(", ", new[] { street, city, state, zipCode, country }.Where(part => !string.IsNullOrWhiteSpace(part))),
                 ContactEmail = society.ContactEmail,
                 Phone = society.Phone,
-                OnboardedAtUtc = society.OnboardedAtUtc
+                OnboardedAtUtc = society.OnboardedAtUtc,
+                DeliveredPackageRetentionMonths = society.DeliveredPackageRetentionMonths,
+                DeliveredPackagePostRetentionAction = society.DeliveredPackagePostRetentionAction,
             };
         }
     }

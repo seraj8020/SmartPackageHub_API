@@ -169,6 +169,15 @@ namespace HubManagement.Core.Hubs.Entities
                 or PackageReturnStatus.ReturnReceived
                 or PackageReturnStatus.ReturnShelved;
 
+        public void ScrubForRetention()
+        {
+            Note = null;
+            CourierPickupNote = null;
+            CourierPickupAwb = null;
+            ShelfId = null;
+            ShelfAssignedAtUtc = null;
+        }
+
         private static string? NormalizeNote(string? note)
         {
             if (string.IsNullOrWhiteSpace(note))

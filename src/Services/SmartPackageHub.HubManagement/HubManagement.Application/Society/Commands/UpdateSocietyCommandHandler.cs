@@ -42,6 +42,22 @@ namespace HubManagement.Application.Societies.Commands
             }
 
             society.ChangeContact(request.ContactEmail, request.Phone);
+
+            if (request.DeliveredPackageRetentionMonths.HasValue ||
+                !string.IsNullOrWhiteSpace(request.DeliveredPackagePostRetentionAction))
+            {
+                try
+                {
+                    society.ConfigureDeliveredPackageRetention(
+                        request.DeliveredPackageRetentionMonths ?? society.DeliveredPackageRetentionMonths,
+                        request.DeliveredPackagePostRetentionAction ?? society.DeliveredPackagePostRetentionAction);
+                }
+                catch (ArgumentException ex)
+                {
+                    return new SocietyCommandResult(true, false, ex.Message, null);
+                }
+            }
+
             // Backfill legacy rows that were saved before OnboardedAtUtc was populated.
             society.MarkOnboarded(DateTime.UtcNow);
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);

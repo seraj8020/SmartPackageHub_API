@@ -42,6 +42,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(p => p.CodAmount).HasPrecision(18, 2);
             builder.Property(p => p.CodApprovalStatus).HasConversion<string>().IsRequired().HasMaxLength(50);
             builder.Property(p => p.RecievedAt).IsRequired();
+            builder.Property(p => p.RetentionPurgedAtUtc);
         }
 
         private static void ConfigureOwnedTypes(EntityTypeBuilder<Package> builder)
@@ -106,6 +107,8 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             // Resident inbox: resident + not-delivered.
             builder.HasIndex(e => new { e.ResidentId, e.Status })
                 .HasDatabaseName("IX_Packages_ResidentId_Status");
+            builder.HasIndex(e => new { e.SocietyId, e.RetentionPurgedAtUtc })
+                .HasDatabaseName("IX_Packages_SocietyId_RetentionPurgedAtUtc");
         }
     }
 }

@@ -24,14 +24,15 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<ActionResult> GetAvailability(
             [FromQuery] Guid societyId,
-            [FromQuery] DateOnly? date)
+            [FromQuery] DateOnly? date,
+            [FromQuery] Guid? packageId = null)
         {
             if (societyId == Guid.Empty)
                 return BadRequest(new { Message = "societyId is required." });
 
             var day = date ?? DateOnly.FromDateTime(DateTime.UtcNow);
             var result = await _mediator
-                .Send(new GetDeliverySlotAvailabilityQuery(societyId, day))
+                .Send(new GetDeliverySlotAvailabilityQuery(societyId, day, packageId))
                 .ConfigureAwait(false);
             return Ok(result);
         }
@@ -53,7 +54,15 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             if (result.Conflict)
                 return Conflict(new { Message = result.Message, Slot = result.Slot });
             if (!result.Succeeded)
-                return BadRequest(new { Message = result.Message });
+            {
+                return BadRequest(new
+                {
+                    Message = result.Message,
+                    RemainingRescheduleAttempts = result.RemainingRescheduleAttempts,
+                    MaxRescheduleAttempts = result.MaxRescheduleAttempts,
+                    ResidentBookingCount = result.ResidentBookingCount,
+                });
+            }
 
             if (result.Slot is null)
             {
@@ -61,10 +70,29 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 {
                     Message = result.Message,
                     PreferredDeliveryMethod = request?.PreferredDeliveryMethod ?? "CounterPickup",
+                    RemainingRescheduleAttempts = result.RemainingRescheduleAttempts,
+                    MaxRescheduleAttempts = result.MaxRescheduleAttempts,
+                    ResidentBookingCount = result.ResidentBookingCount,
                 });
             }
 
-            return Ok(result.Slot);
+            return Ok(new
+            {
+                result.Slot.Id,
+                result.Slot.SocietyId,
+                result.Slot.ResidentId,
+                result.Slot.PackageId,
+                result.Slot.WindowStart,
+                result.Slot.WindowEnd,
+                result.Slot.Status,
+                result.Slot.Notes,
+                result.Slot.PkgNumber,
+                result.Slot.Courier,
+                Message = result.Message,
+                RemainingRescheduleAttempts = result.RemainingRescheduleAttempts,
+                MaxRescheduleAttempts = result.MaxRescheduleAttempts,
+                ResidentBookingCount = result.ResidentBookingCount,
+            });
         }
     }
 }

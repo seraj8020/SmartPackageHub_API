@@ -31,23 +31,29 @@ namespace HubManagement.Application.Societies.Queries
             if (await _societies.GetByIdAsync(request.SocietyId).ConfigureAwait(false) is null)
                 return null;
 
-            // Occupancy = Shelved + ReturnShelved only — filter in SQL, not after materializing history.
+            // Filter in SQL, not after materializing history.
             // Run sequentially: one scoped DbContext cannot run concurrent queries (EF throws).
             var shelves = await _shelves.ListAsync(
                     shelf => shelf.SocietyId == request.SocietyId,
                     noTracking: true)
                 .ConfigureAwait(false);
+
+            var includeDispatched = request.IncludeDispatchedReserved;
             var packages = await _packages.ListAsync(
                     package =>
                         package.SocietyId == request.SocietyId &&
                         package.ShelfId != null &&
                         (package.Status == PackageStatus.Shelved ||
-                         package.Status == PackageStatus.ReturnShelved),
+                         package.Status == PackageStatus.ReturnShelved ||
+                         (includeDispatched && package.Status == PackageStatus.Dispatched)),
                     noTracking: true)
                 .ConfigureAwait(false);
 
             var packagesByShelf = packages
-                .Where(ShelfOccupancy.OccupiesSlot)
+                .Where(package =>
+                    package.ShelfId.HasValue &&
+                    (ShelfOccupancy.OccupiesSlot(package) ||
+                     (includeDispatched && package.Status == PackageStatus.Dispatched)))
                 .GroupBy(package => package.ShelfId!.Value)
                 .ToDictionary(
                     group => group.Key,
@@ -58,6 +64,10 @@ namespace HubManagement.Application.Societies.Queries
                 .Select(shelf =>
                 {
                     var stored = packagesByShelf.GetValueOrDefault(shelf.Id) ?? [];
+                    // Staff capacity: only true occupancy. Admin reserved view: include Dispatched in count.
+                    var capacityCount = includeDispatched
+                        ? stored.Count
+                        : stored.Count(ShelfOccupancy.OccupiesSlot);
                     return new ShelfInventoryDto
                     {
                         Id = shelf.Id,
@@ -65,8 +75,8 @@ namespace HubManagement.Application.Societies.Queries
                         TowerOrWing = shelf.TowerOrWing ?? string.Empty,
                         Zone = shelf.Location?.Zone ?? string.Empty,
                         Capacity = shelf.Capacity,
-                        PackageCount = stored.Count,
-                        IsFull = shelf.Capacity > 0 && stored.Count >= shelf.Capacity,
+                        PackageCount = capacityCount,
+                        IsFull = shelf.Capacity > 0 && capacityCount >= shelf.Capacity,
                         IsColdStorage = shelf.IsColdStorage,
                         IsReturnShelf = shelf.IsReturnShelf,
                         Packages = stored.Select(package => new ShelfInventoryPackageDto
@@ -76,6 +86,7 @@ namespace HubManagement.Application.Societies.Queries
                             PackageNumber = package.PkgNumber,
                             Courier = package.CourierPartner,
                             ReceivedAt = package.RecievedAt,
+                            Status = package.Status.ToString(),
                         }).ToList(),
                     };
                 })

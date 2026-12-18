@@ -21,6 +21,11 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.OverdueAfterHours).IsRequired().HasDefaultValue(24);
             builder.Property(e => e.CollectionReminderLocalTime).IsRequired().HasDefaultValue(new TimeOnly(10, 0));
             builder.Property(e => e.TimeZoneId).IsRequired().HasMaxLength(100).HasDefaultValue("Asia/Kolkata");
+            builder.Property(e => e.DeliveredPackageRetentionMonths).IsRequired().HasDefaultValue(24);
+            builder.Property(e => e.DeliveredPackagePostRetentionAction)
+                .IsRequired()
+                .HasMaxLength(40)
+                .HasDefaultValue("Anonymise");
 
             builder.OwnsOne(e => e.Address, addrBuilder =>
             {

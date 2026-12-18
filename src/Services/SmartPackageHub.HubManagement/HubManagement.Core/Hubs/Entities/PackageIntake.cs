@@ -60,5 +60,14 @@ namespace HubManagement.Core.Hubs.Entities
             DamageNote = damageNote;
             DamageImagePath = damageImagePath;
         }
+
+        public void ClearSensitiveData()
+        {
+            RawOcrText = null;
+            DamageNote = null;
+            DamageImagePath = null;
+            Barcode = null;
+            ClientRequestId = "purged";
+        }
     }
 }

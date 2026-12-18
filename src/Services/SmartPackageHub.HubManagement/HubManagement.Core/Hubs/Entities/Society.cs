@@ -28,6 +28,12 @@ namespace HubManagement.Core.Hubs.Entities
         /// <summary>IANA or Windows timezone id for reminder scheduling (e.g. Asia/Kolkata).</summary>
         public string TimeZoneId { get; private set; } = "Asia/Kolkata";
 
+        /// <summary>How long delivered package metadata is kept (12–24 months; default 24).</summary>
+        public int DeliveredPackageRetentionMonths { get; private set; } = 24;
+
+        /// <summary>Anonymise or HardDelete after retention (default Anonymise).</summary>
+        public string DeliveredPackagePostRetentionAction { get; private set; } = "Anonymise";
+
         private Society() { }
         private Society(string name, Address address, string contactEmail, string phone)
         {
@@ -39,6 +45,8 @@ namespace HubManagement.Core.Hubs.Entities
             OverdueAfterHours = 24;
             CollectionReminderLocalTime = new TimeOnly(10, 0);
             TimeZoneId = "Asia/Kolkata";
+            DeliveredPackageRetentionMonths = 24;
+            DeliveredPackagePostRetentionAction = "Anonymise";
             MarkOnboarded(DateTime.UtcNow);
         }
         //Factory method to restore state
@@ -108,6 +116,34 @@ namespace HubManagement.Core.Hubs.Entities
             OverdueAfterHours = overdueAfterHours;
             CollectionReminderLocalTime = collectionReminderLocalTime;
             TimeZoneId = timeZoneId.Trim();
+        }
+
+        /// <summary>Delivered-package retention window and post-retention action (society/DPA override).</summary>
+        public void ConfigureDeliveredPackageRetention(int retentionMonths, string postRetentionAction)
+        {
+            if (retentionMonths < 12 || retentionMonths > 24)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(retentionMonths),
+                    "Delivered package retention must be 12–24 months.");
+            }
+
+            var action = (postRetentionAction ?? string.Empty).Trim();
+            if (!string.Equals(action, "Anonymise", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(action, "HardDelete", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    "Post-retention action must be Anonymise or HardDelete.",
+                    nameof(postRetentionAction));
+            }
+
+            DeliveredPackageRetentionMonths = retentionMonths;
+            DeliveredPackagePostRetentionAction = string.Equals(
+                    action,
+                    "HardDelete",
+                    StringComparison.OrdinalIgnoreCase)
+                ? "HardDelete"
+                : "Anonymise";
         }
     }
 }

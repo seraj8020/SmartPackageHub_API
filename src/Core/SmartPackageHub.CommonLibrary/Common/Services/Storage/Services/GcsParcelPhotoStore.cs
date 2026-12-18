@@ -286,6 +286,36 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             }
         }
 
+        public async Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(storageKey) ||
+                string.Equals(storageKey.Trim(), "purged", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var objectName = ObjectName(storageKey.Trim());
+            try
+            {
+                await _storage.DeleteObjectAsync(_bucket, objectName, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // Idempotent: already gone.
+            }
+
+            try
+            {
+                await _storage.DeleteObjectAsync(_bucket, objectName + ".meta.json", cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // Optional meta sidecar.
+            }
+        }
+
         private async Task UploadBytesAsync(
             string objectName,
             byte[] payload,

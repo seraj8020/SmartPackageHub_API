@@ -38,5 +38,12 @@ namespace HubManagement.Core.Hubs.Entities
             var packageImage = new PackageImage(packageId, intakeId, kind, storageKey, sha256Hash, capturedAt);
             return packageImage;
         }
+
+        public void ScrubForRetention()
+        {
+            StorageKey = "purged";
+            SHA256Hash = "purged";
+            ByteSize = 0;
+        }
     }
 }

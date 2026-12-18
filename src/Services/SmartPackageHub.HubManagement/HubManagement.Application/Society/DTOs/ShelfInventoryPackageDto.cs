@@ -1,4 +1,3 @@
-
 namespace HubManagement.Application.Societies.DTOs
 {
     public sealed class ShelfInventoryPackageDto
@@ -8,5 +7,8 @@ namespace HubManagement.Application.Societies.DTOs
         public string PackageNumber { get; set; } = string.Empty;
         public string? Courier { get; set; }
         public DateTime ReceivedAt { get; set; }
+
+        /// <summary>PackageStatus name (Shelved, ReturnShelved, Dispatched when reserved).</summary>
+        public string Status { get; set; } = string.Empty;
     }
 }

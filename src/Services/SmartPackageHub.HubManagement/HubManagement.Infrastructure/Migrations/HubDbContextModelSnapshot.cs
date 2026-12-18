@@ -825,6 +825,9 @@ namespace HubManagement.Infrastructure.Migrations
                     b.Property<Guid?>("ResidentId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("RetentionPurgedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("SecureBagId")
                         .HasColumnType("uuid");
 
@@ -867,6 +870,9 @@ namespace HubManagement.Infrastructure.Migrations
 
                     b.HasIndex("ResidentId", "Status")
                         .HasDatabaseName("IX_Packages_ResidentId_Status");
+
+                    b.HasIndex("SocietyId", "RetentionPurgedAtUtc")
+                        .HasDatabaseName("IX_Packages_SocietyId_RetentionPurgedAtUtc");
 
                     b.HasIndex("SocietyId", "Status", "RecievedAt")
                         .HasDatabaseName("IX_Packages_SocietyId_Status_RecievedAt");
@@ -1439,6 +1445,18 @@ namespace HubManagement.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("(now() AT TIME ZONE 'utc')");
+
+                    b.Property<int>("DeliveredPackageRetentionMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(24);
+
+                    b.Property<string>("DeliveredPackagePostRetentionAction")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("Anonymise");
 
                     b.Property<int>("OverdueAfterHours")
                         .ValueGeneratedOnAdd()

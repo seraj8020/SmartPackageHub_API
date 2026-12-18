@@ -201,7 +201,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
 
         public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
         {
-            _ = cancellationToken;
+            cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(storageKey) ||
                 string.Equals(storageKey.Trim(), "purged", StringComparison.OrdinalIgnoreCase))
             {
@@ -212,10 +212,16 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             if (File.Exists(path))
                 File.Delete(path);
 
-            var metaPath = path + ".meta.json";
-            if (File.Exists(metaPath))
-                File.Delete(metaPath);
-
+            var normalizedKey = storageKey.Trim();
+            if (normalizedKey.StartsWith("arrival/", StringComparison.OrdinalIgnoreCase) ||
+                normalizedKey.StartsWith("parcel-blobs/", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var suffix in new[] { ".meta.json", ".link" })
+                {
+                    var sidecar = path + suffix;
+                    if (File.Exists(sidecar)) File.Delete(sidecar);
+                }
+            }
             return Task.CompletedTask;
         }
 

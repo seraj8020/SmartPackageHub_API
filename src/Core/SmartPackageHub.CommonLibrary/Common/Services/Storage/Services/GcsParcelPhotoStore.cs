@@ -294,7 +294,21 @@ namespace SmartPackageHub.Common.Services.Storage.Services
                 return;
             }
 
-            var objectName = ObjectName(storageKey.Trim());
+            var normalizedKey = storageKey.Trim();
+            var objectName = ObjectName(normalizedKey);
+            await DeleteObjectIfPresentAsync(objectName, cancellationToken).ConfigureAwait(false);
+            if (normalizedKey.StartsWith("arrival/", StringComparison.OrdinalIgnoreCase) ||
+                normalizedKey.StartsWith("parcel-blobs/", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var suffix in new[] { ".meta.json", ".link" })
+                {
+                    await DeleteObjectIfPresentAsync(objectName + suffix, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private async Task DeleteObjectIfPresentAsync(string objectName, CancellationToken cancellationToken)
+        {
             try
             {
                 await _storage.DeleteObjectAsync(_bucket, objectName, cancellationToken: cancellationToken)
@@ -302,17 +316,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             }
             catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
             {
-                // Idempotent: already gone.
-            }
-
-            try
-            {
-                await _storage.DeleteObjectAsync(_bucket, objectName + ".meta.json", cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
-            {
-                // Optional meta sidecar.
+                // Deletion is idempotent; continue cleaning any remaining sidecars.
             }
         }
 

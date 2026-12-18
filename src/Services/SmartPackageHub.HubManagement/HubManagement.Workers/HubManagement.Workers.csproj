@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\..\Core\SmartPackageHub.CommonLibrary\Common\Common.csproj" />
     <ProjectReference Include="..\HubManagement.Application\HubManagement.Application.csproj" />
     <ProjectReference Include="..\HubManagement.Core\HubManagement.Core.csproj" />
+    <ProjectReference Include="..\HubManagement.Infrastructure\HubManagement.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

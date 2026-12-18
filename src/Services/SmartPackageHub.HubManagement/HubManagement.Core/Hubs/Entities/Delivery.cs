@@ -94,5 +94,11 @@ namespace HubManagement.Core.Hubs.Entities
             Notes = "REDACTED";
             OtpLogId = null;
         }
+
+        /// <summary>Clears OTP FK so the OtpLog row can be purged without touching notes.</summary>
+        public void ClearOtpLogLink()
+        {
+            OtpLogId = null;
+        }
     }
 }

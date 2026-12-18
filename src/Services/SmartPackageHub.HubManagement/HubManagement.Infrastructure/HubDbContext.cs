@@ -37,6 +37,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure
         public DbSet<AuditLog> AuditLogs { get; set; }
         public DbSet<ConsentLog> ConsentLogs { get; set; }
         public DbSet<DataSubjectErasureRequest> DataSubjectErasureRequests { get; set; }
+        public DbSet<DataSubjectRightsRequest> DataSubjectRightsRequests { get; set; }
         public DbSet<DispatchBatch> DispatchBatches { get; set; }
         public DbSet<GuestAccess> GuestAccesses { get; set; }
         public DbSet<AuthorizedCollector> AuthorizedCollectors { get; set; }

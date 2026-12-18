@@ -10,17 +10,20 @@ namespace HubManagement.Application.HubResidents.Commands
         : IRequestHandler<RejectErasureRequestCommand, ErasureCommandResult>
     {
         private readonly IRepository<DataSubjectErasureRequest> _requests;
+        private readonly IRepository<DataSubjectRightsRequest> _rights;
         private readonly IRepository<Resident> _residents;
         private readonly ResidentSoftEraseService _erase;
         private readonly IUnitOfWork _unitOfWork;
 
         public RejectErasureRequestCommandHandler(
             IRepository<DataSubjectErasureRequest> requests,
+            IRepository<DataSubjectRightsRequest> rights,
             IRepository<Resident> residents,
             ResidentSoftEraseService erase,
             IUnitOfWork unitOfWork)
         {
             _requests = requests;
+            _rights = rights;
             _residents = residents;
             _erase = erase;
             _unitOfWork = unitOfWork;
@@ -52,6 +55,14 @@ namespace HubManagement.Application.HubResidents.Commands
                 return new ErasureCommandResult(false, ex.Message);
             }
 
+            var linked = _rights.FetchMulti(
+                    r => r.LinkedErasureRequestId == erasure.Id
+                         && (r.Status == DataSubjectRightsRequest.StatusOpen
+                             || r.Status == DataSubjectRightsRequest.StatusInProgress))
+                .ToList();
+            foreach (var rights in linked)
+                rights.MarkRejected(request.ActorUserId, request.Note ?? "Erase rejected by society admin.");
+
             _erase.WriteAudit(
                 erasure,
                 request.ActorUserId,
@@ -67,3 +78,4 @@ namespace HubManagement.Application.HubResidents.Commands
         }
     }
 }
+

@@ -10,8 +10,8 @@ using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 using SmartPackageHub.Common.ConfigOptions;
 using SmartPackageHub.Common.Services.FeatureFlags.Abstractions;
+using SmartPackageHub.Common.Services.Messaging;
 using SmartPackageHub.Common.Services.Messaging.Abstractions;
-using SmartPackageHub.Common.Services.Messaging.Encoding;
 using SmartPackageHub.Common.Services.Messaging.Guards;
 using SmartPackageHub.Common.Services.Messaging.Models;
 
@@ -20,8 +20,6 @@ namespace HubManagement.Application.Auth.Commands
     public sealed class RequestResidentLoginOtpCommandHandler
         : CreateCommandHandler<RequestResidentLoginOtpCommand, ResidentLoginOtpRequestResult>
     {
-        private static readonly TimeSpan OtpLifetime = TimeSpan.FromMinutes(10);
-
         private static readonly Action<ILogger, Guid, string, Exception?> LogSmsFailed =
             LoggerMessage.Define<Guid, string>(
                 LogLevel.Warning,
@@ -91,7 +89,9 @@ namespace HubManagement.Application.Auth.Commands
 
             var sendSms = _featureFlags.SmsOtp;
             var otp = ResolveOtp(sendSms);
-            _cache.Set(CacheKey(resident.Id), otp, OtpLifetime);
+            var ttlMinutes = Math.Clamp(_authOptions.LoginOtpTtlMinutes <= 0 ? 10 : _authOptions.LoginOtpTtlMinutes, 1, 1440);
+            var otpLifetime = TimeSpan.FromMinutes(ttlMinutes);
+            _cache.Set(CacheKey(resident.Id), otp, otpLifetime);
 
             if (!sendSms)
             {
@@ -101,17 +101,18 @@ namespace HubManagement.Application.Auth.Commands
                     false,
                     resident.Id,
                     otp,
-                    $"Test OTP ready (SMS provider off). Use {otp}. Expires in 10 minutes.");
+                    $"Test OTP ready (SMS provider off). Use {otp}. Expires in {ttlMinutes} minutes.");
             }
 
-            var body = SmsEncodingHelper.ToGsm7SafeOtpMessage(
-                $"Smart Package Hub login OTP {otp}. Valid 10 min. Do not share.");
+            var copy = TransactionalSmsTemplates.LoginOtp(otp, ttlMinutes);
 
             var sms = await _smsSender.SendAsync(
                 new SmsSendRequest(
                     phone,
-                    body,
-                    $"login-otp:{resident.Id:N}:{otp}"),
+                    copy.Body,
+                    $"login-otp:{resident.Id:N}:{otp}",
+                    TemplateKey: copy.TemplateKey,
+                    DltVariableValues: copy.DltVariableValues),
                 cancellationToken).ConfigureAwait(false);
 
             if (!sms.Succeeded)

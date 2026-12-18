@@ -24,7 +24,7 @@
 |----|------|--------|-------|----------------|
 | R1 | Written **processor / DPA** with each society (purpose, security, breach notice, retention, subprocessors, audit assist) | ❌ Not done | Legal + Ops | Blocker for multi-society production |
 | R2 | Product copy + contracts state society is fiduciary, SPH is processor (unless joint purposes) | ⚠️ Partial | Legal + Product | Privacy Policy currently “we operate” — refine |
-| R3 | Subprocessor list (cloud DB, object storage, SMS/WhatsApp, push, analytics) maintained & disclosed | ⚠️ Partial | Eng + Legal | Name providers in DPA / policy |
+| R3 | Subprocessor list (cloud DB, object storage, SMS/WhatsApp, push, analytics) maintained & disclosed | ⚠️ Partial | Eng + Legal | See [subprocessors.md](./subprocessors.md) (Fast2SMS + WhatsApp fallback documented); still link from DPA / Privacy Policy |
 | R4 | Society onboarding pack: notice template for residents, staff AUP, collector rules | ❌ Not done | Ops + Legal | |
 
 ---
@@ -123,7 +123,7 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 
 | Data | Suggested retention | Action after |
 |------|---------------------|--------------|
-| Login / pickup OTPs | Hours–days after use/expiry | Auto-expire / purge |
+| Login / pickup OTPs | Login: cache TTL (≤24h, default 10m); Pickup: 7 days after Delivered + unused expired | Auto-expire / purge (`OtpRetentionPurge`) |
 | Arrival / damage photos | e.g. 90 days after Delivered (or society rule) | Delete from GCS + DB refs |
 | POD photo / signature | e.g. 180 days or dispute window | Archive or delete |
 | Delivered package metadata | e.g. 12–24 months | Anonymise or delete |
@@ -135,9 +135,9 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 | ID | Item | Status | Owner | Notes / ticket |
 |----|------|--------|-------|----------------|
 | T1 | Publish retention schedule in policy + DPA | ✅ Partial | Legal + Product | Delivered pkgs 12–24 mo (default 24) stated in privacy policy + consent; DPA still to confirm |
-| T2 | Implement scheduled purge jobs (OTP, photos, delivered pkgs) | ✅ Partial | Eng | Delivered-package RetentionPurgeWorker + AuditLog summary (ENG-DPDP-03); OTP/photo-only clocks still open |
+| T2 | Implement scheduled purge jobs (OTP, photos, delivered pkgs) | ✅ Partial | Eng | Delivered-package + OTP RetentionPurge workers + AuditLog + OpsJobAlerts; photo-only clock still open |
 | T3 | Society “offboard” / wipe request runbook | ❌ Not done | Ops + Eng | Pilot reset path exists informally |
-| T4 | In-app or ticketed **rights request** (access / correct / erase / withdraw) with SLA | ⚠️ Partial | Product + Eng | Erase + society approval (US-SPH-04) in Mobile + admin; access/correct/withdraw still open. See `docs/dpa-erasure-approval-decision.md` |
+| T4 | In-app or ticketed **rights request** (access / correct / erase / withdraw) with SLA | ✅ Eng | Unified `DataSubjectRightsRequests` (Open→InProgress→Done/Rejected) + access JSON pack + admin queue/SLA; erase still uses US-SPH-04 approval. See `dpa-erasure-approval-decision.md` |
 | T5 | Exportable resident data pack (machine-readable) | ❌ Not done | Eng | Rights assist |
 | T6 | Correct flat/phone via resident or admin without support-only path | ⚠️ Partial | Product | Admin can edit; self-serve limited |
 
@@ -160,8 +160,8 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 
 | ID | Area | Item | Status | Owner |
 |----|------|------|--------|-------|
-| A1 | **TRAI / DLT** | PE registration, headers, templates for OTP + service SMS | ⚠️ Confirm | Ops + Eng |
-| A2 | **TRAI** | No promotional content mixed into transactional/service SMS | ⚠️ Confirm | Product |
+| A1 | **TRAI / DLT** | PE registration, headers, templates for OTP + service SMS | ⚠️ Ops fill IDs | Ops + Eng — fail-closed + [ops-trai-dlt-sms-runbook.md](./ops-trai-dlt-sms-runbook.md) |
+| A2 | **TRAI** | No promotional content mixed into transactional/service SMS | ✅ Eng + Product | [product-transactional-sms-guidelines.md](./product-transactional-sms-guidelines.md) |
 | A3 | **IT Act 2000** | Reasonable security practices for sensitive personal data until DPDP fully enforced | ⚠️ Ongoing | Eng + Legal |
 | A4 | **Payments** | PhonePe / store listing privacy & disclosures if payments expand | ⚠️ Pilot | Product |
 | A5 | **Society bylaws** | Mailroom SOP + resident circular that SPH is in use | ❌ Not done | Society Ops |
@@ -174,14 +174,16 @@ Use these as GitHub / Linear issues; link PR IDs when done.
 
 1. **ENG-DPDP-01** — `ConsentLog` entity + API: notice version, timestamp, channel, principal id  
 2. **ENG-DPDP-02** — Standalone privacy notice screen (Mobile + UI) with withdraw entry point  
-3. **ENG-DPDP-03** — Retention config + purge job for OTPs, photos (GCS), delivered packages — **delivered packages shipped** (society 12–24 mo, anonymise/hard-delete, audited worker); OTP/photo-only schedules still open  
+3. **ENG-DPDP-03** — Retention config + purge job for OTPs, photos (GCS), delivered packages — **delivered packages + pickup OTP purge shipped** (7-day post-delivery grace, unused expired, ops alerts); photo-only schedule still open  
+
  
-4. **ENG-DPDP-04** — Resident rights request API + admin queue (access / erase) — **erase + society approval shipped (soft erase)**; access/export still open  
+4. **ENG-DPDP-04** — Resident rights request API + admin queue (access / correct / erase / withdraw) — **shipped** (`DataSubjectRightsRequests`, access pack, Mobile + Admin queue, SLA clock)  
 5. **ENG-DPDP-05** — Audit events: photo access, OTP regenerate, collector authorize/revoke  
 6. **ENG-DPDP-06** — Authorized-collector disclosure copy + optional collector age confirmation  
 7. **ENG-DPDP-07** — Subprocessor & region appendix page linked from Privacy Policy  
 8. **ENG-DPDP-08** — Society offboard / data export + delete admin action  
-9. **ENG-DPDP-09** — Document TRAI template IDs in ops runbook; fail closed if unregistered  
+9. **ENG-DPDP-09** — Document TRAI template IDs in ops runbook; fail closed if unregistered — **shipped** (runbook + `Fast2Sms:DltTemplates` + fail-closed `Fast2SmsClient`); ops must paste approved Message IDs into secrets  
+
 10. **ENG-DPDP-10** — Security review before first paid / multi-society production cutover  
 
 ---
@@ -194,7 +196,7 @@ Use these as GitHub / Linear issues; link PR IDs when done.
 - [x] Login agreement checkbox  
 - [x] Staff OTP display masking (QA)  
 - [ ] Society knows they are fiduciary; informal processing terms accepted  
-- [ ] TRAI/DLT verified for SMS actually sent  
+- [ ] TRAI/DLT verified for SMS actually sent (code fail-closed + runbook ready; ops PE/template IDs still required)  
 
 ### Production multi-society
 

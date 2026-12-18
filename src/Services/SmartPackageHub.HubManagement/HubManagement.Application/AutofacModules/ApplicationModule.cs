@@ -39,6 +39,10 @@ namespace BankingApp.AccountManagement.Infrastructure.AutofacModules
                 .AsSelf()
                 .InstancePerLifetimeScope();
 
+            builder.RegisterType<OtpRetentionPurgeService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
 // Register Automapper profiles
             var config = new MapperConfiguration(cfg =>
             {

@@ -1,4 +1,5 @@
 using HubManagement.Application.HubResidents.DTOs;
+using SmartPackageHub.Common.Services.Messaging;
 using SmartPackageHub.Common.Services.Messaging.Abstractions;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
@@ -98,17 +99,15 @@ namespace HubManagement.Application.HubResidents.Commands
             string message;
             if (!string.IsNullOrWhiteSpace(phone))
             {
-                // GSM-7 safe OTP copy — avoid ?/emoji so we stay on a single 160-char segment.
-                var smsBody =
-                    $"Smart Package Hub OTP {code} for AWB {pendingPackage.CourierAwb}. Valid 10 min. Do not share.";
+                var copy = TransactionalSmsTemplates.PickupOtp(code, pendingPackage.CourierAwb, "10 min");
                 var dispatch = await _otpSmsDispatcher.QueuePickupOtpAsync(
                     resident.SocietyId,
                     resident.Id,
                     pendingPackage.Id,
                     phone,
                     code,
-                    "PickupOtp",
-                    smsBody,
+                    copy.TemplateKey,
+                    copy.Body,
                     cancellationToken).ConfigureAwait(false);
 
                 smsQueued = dispatch.Queued;

@@ -120,8 +120,14 @@ services.Configure<ResidentSupportOptions>(
     builder.Configuration.GetSection(ResidentSupportOptions.SectionName));
 services.Configure<ConsentNoticeOptions>(
     builder.Configuration.GetSection(ConsentNoticeOptions.SectionName));
+services.Configure<DataRightsOptions>(
+    builder.Configuration.GetSection(DataRightsOptions.SectionName));
 services.Configure<RetentionPurgeOptions>(
     builder.Configuration.GetSection(RetentionPurgeOptions.SectionName));
+services.Configure<OtpRetentionPurgeOptions>(
+    builder.Configuration.GetSection(OtpRetentionPurgeOptions.SectionName));
+services.Configure<OpsJobAlertOptions>(
+    builder.Configuration.GetSection(OpsJobAlertOptions.SectionName));
 services.AddSingleton<IFeatureFlags, FeatureFlagsService>();
 services.AddSingleton<HubManagement.Application.Auth.Services.PlatformAdminSessionStore>();
 services.AddSingleton<HubManagement.Application.Auth.Services.StaffSessionStore>();

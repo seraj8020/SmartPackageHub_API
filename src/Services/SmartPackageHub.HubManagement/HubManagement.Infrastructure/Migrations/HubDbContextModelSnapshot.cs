@@ -106,121 +106,6 @@ namespace HubManagement.Infrastructure.Migrations
                     b.ToTable("AuditLogs", (string)null);
                 });
 
-            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.ConsentLog", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AcceptedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("AnalyticsAccepted")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Channel")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<bool>("CoreServiceAccepted")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("MarketingAccepted")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("NoticeVersion")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<string>("PolicyVersion")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<Guid>("ResidentId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("SocietyId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SocietyId");
-
-                    b.HasIndex("UserId");
-
-                    b.HasIndex("ResidentId", "AcceptedAtUtc");
-
-                    b.ToTable("ConsentLogs", (string)null);
-                });
-
-            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.DataSubjectErasureRequest", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ApprovalReasonCode")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
-
-                    b.Property<DateTime?>("CompletedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("ConfirmedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DecidedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("DecidedByUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("DecisionNote")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<string>("Origin")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<DateTime>("RequestedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("RequiresSocietyApproval")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("ResidentId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("SlaPausedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("SlaResumedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("SocietyId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ResidentId", "RequestedAtUtc");
-
-                    b.HasIndex("SocietyId", "Status");
-
-                    b.ToTable("DataSubjectErasureRequests", (string)null);
-                });
-
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.AuthorizedCollector", b =>
                 {
                     b.Property<Guid>("Id")
@@ -271,6 +156,58 @@ namespace HubManagement.Infrastructure.Migrations
                         .HasDatabaseName("IX_AuthorizedCollectors_PackageId_IsActive");
 
                     b.ToTable("AuthorizedCollectors", (string)null);
+                });
+
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.ConsentLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("AnalyticsAccepted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("CoreServiceAccepted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("MarketingAccepted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("NoticeVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("PolicyVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("ResidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SocietyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SocietyId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ResidentId", "AcceptedAtUtc");
+
+                    b.ToTable("ConsentLogs", (string)null);
                 });
 
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.CourierAgent", b =>
@@ -353,6 +290,153 @@ namespace HubManagement.Infrastructure.Migrations
                     b.HasIndex("SocietyId");
 
                     b.ToTable("CourierBlacklists", (string)null);
+                });
+
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.DataSubjectErasureRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApprovalReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ConfirmedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DecidedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("RequiresSocietyApproval")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ResidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("SlaPausedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SlaResumedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SocietyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResidentId", "RequestedAtUtc");
+
+                    b.HasIndex("SocietyId", "Status");
+
+                    b.ToTable("DataSubjectErasureRequests", (string)null);
+                });
+
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.DataSubjectRightsRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AccessExportGeneratedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AccessExportJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AdminNotes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DecidedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid?>("LinkedErasureRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RequestPayloadJson")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<string>("RequestType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ResidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("SlaDueAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SlaPausedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SlaPausedTotalMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("SlaResumedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SocietyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResidentId", "RequestedAtUtc");
+
+                    b.HasIndex("SocietyId", "Status");
+
+                    b.HasIndex("SocietyId", "RequestType", "Status");
+
+                    b.ToTable("DataSubjectRightsRequests", (string)null);
                 });
 
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.Delivery", b =>
@@ -796,14 +880,14 @@ namespace HubManagement.Infrastructure.Migrations
                     b.Property<Guid?>("DigitalSignOffReceiptId")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("OverdueReminderDismissedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<bool>("IsCod")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsColdStorage")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("OverdueReminderDismissedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("PkgNumber")
                         .IsRequired()
@@ -1433,6 +1517,18 @@ namespace HubManagement.Infrastructure.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<string>("DeliveredPackagePostRetentionAction")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("Anonymise");
+
+                    b.Property<int>("DeliveredPackageRetentionMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(24);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1445,18 +1541,6 @@ namespace HubManagement.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("(now() AT TIME ZONE 'utc')");
-
-                    b.Property<int>("DeliveredPackageRetentionMonths")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(24);
-
-                    b.Property<string>("DeliveredPackagePostRetentionAction")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasDefaultValue("Anonymise");
 
                     b.Property<int>("OverdueAfterHours")
                         .ValueGeneratedOnAdd()
@@ -1734,42 +1818,6 @@ namespace HubManagement.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.ConsentLog", b =>
-                {
-                    b.HasOne("HubManagement.Core.Hubs.Entities.Resident", null)
-                        .WithMany()
-                        .HasForeignKey("ResidentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
-                        .WithMany()
-                        .HasForeignKey("SocietyId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("HubManagement.Core.Hubs.Entities.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.DataSubjectErasureRequest", b =>
-                {
-                    b.HasOne("HubManagement.Core.Hubs.Entities.Resident", null)
-                        .WithMany()
-                        .HasForeignKey("ResidentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
-                        .WithMany()
-                        .HasForeignKey("SocietyId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.AuthorizedCollector", b =>
                 {
                     b.HasOne("HubManagement.Core.Hubs.Entities.Package", null)
@@ -1791,6 +1839,27 @@ namespace HubManagement.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.ConsentLog", b =>
+                {
+                    b.HasOne("HubManagement.Core.Hubs.Entities.Resident", null)
+                        .WithMany()
+                        .HasForeignKey("ResidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
+                        .WithMany()
+                        .HasForeignKey("SocietyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HubManagement.Core.Hubs.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.CourierAgent", b =>
                 {
                     b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
@@ -1802,6 +1871,36 @@ namespace HubManagement.Infrastructure.Migrations
 
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.CourierBlacklist", b =>
                 {
+                    b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
+                        .WithMany()
+                        .HasForeignKey("SocietyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.DataSubjectErasureRequest", b =>
+                {
+                    b.HasOne("HubManagement.Core.Hubs.Entities.Resident", null)
+                        .WithMany()
+                        .HasForeignKey("ResidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
+                        .WithMany()
+                        .HasForeignKey("SocietyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.DataSubjectRightsRequest", b =>
+                {
+                    b.HasOne("HubManagement.Core.Hubs.Entities.Resident", null)
+                        .WithMany()
+                        .HasForeignKey("ResidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("HubManagement.Core.Hubs.Entities.Society", null)
                         .WithMany()
                         .HasForeignKey("SocietyId")

@@ -10,17 +10,20 @@ namespace HubManagement.Application.HubResidents.Commands
         : IRequestHandler<ApproveErasureRequestCommand, ErasureCommandResult>
     {
         private readonly IRepository<DataSubjectErasureRequest> _requests;
+        private readonly IRepository<DataSubjectRightsRequest> _rights;
         private readonly IRepository<Resident> _residents;
         private readonly ResidentSoftEraseService _erase;
         private readonly IUnitOfWork _unitOfWork;
 
         public ApproveErasureRequestCommandHandler(
             IRepository<DataSubjectErasureRequest> requests,
+            IRepository<DataSubjectRightsRequest> rights,
             IRepository<Resident> residents,
             ResidentSoftEraseService erase,
             IUnitOfWork unitOfWork)
         {
             _requests = requests;
+            _rights = rights;
             _residents = residents;
             _erase = erase;
             _unitOfWork = unitOfWork;
@@ -67,11 +70,39 @@ namespace HubManagement.Application.HubResidents.Commands
                     cancellationToken)
                 .ConfigureAwait(false);
 
+            await SyncLinkedRightsDoneAsync(erasure.Id, request.ActorUserId, request.Note, cancellationToken)
+                .ConfigureAwait(false);
+
             var resident = await _residents.GetByIdAsync(erasure.ResidentId).ConfigureAwait(false);
             return new ErasureCommandResult(
                 true,
                 "Erase approved and soft erase completed.",
                 ResidentSoftEraseService.ToDto(erasure, resident: resident));
         }
+
+        private async Task SyncLinkedRightsDoneAsync(
+            Guid erasureId,
+            Guid actorUserId,
+            string? note,
+            CancellationToken cancellationToken)
+        {
+            var linked = _rights.FetchMulti(
+                    r => r.LinkedErasureRequestId == erasureId
+                         && (r.Status == DataSubjectRightsRequest.StatusOpen
+                             || r.Status == DataSubjectRightsRequest.StatusInProgress))
+                .ToList();
+            if (linked.Count == 0)
+                return;
+
+            foreach (var rights in linked)
+            {
+                if (rights.IsSlaPaused)
+                    rights.ResumeSla();
+                rights.MarkDone(actorUserId, note ?? "Erase approved; soft erase completed.");
+            }
+
+            await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 }
+

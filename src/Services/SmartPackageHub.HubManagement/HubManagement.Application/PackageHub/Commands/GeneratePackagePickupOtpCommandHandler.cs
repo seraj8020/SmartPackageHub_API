@@ -7,6 +7,7 @@ using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
 using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
+using SmartPackageHub.Common.Services.Messaging;
 using SmartPackageHub.Common.Services.Messaging.Abstractions;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
@@ -131,8 +132,7 @@ namespace HubManagement.Application.PackageHub.Commands
                 };
             }
 
-            var smsBody =
-                $"Smart Package Hub OTP {code} for AWB {package.CourierAwb}. Valid 7 days. Do not share.";
+            var copy = TransactionalSmsTemplates.PickupOtp(code, package.CourierAwb, "7 days");
             OtpSmsDispatchResult dispatch;
             try
             {
@@ -142,8 +142,8 @@ namespace HubManagement.Application.PackageHub.Commands
                     package.Id,
                     phone,
                     code,
-                    "PickupOtp",
-                    smsBody,
+                    copy.TemplateKey,
+                    copy.Body,
                     cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is DbUpdateException or RedisException or TimeoutException or InvalidOperationException or OperationCanceledException)

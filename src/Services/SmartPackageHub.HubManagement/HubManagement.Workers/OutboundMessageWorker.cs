@@ -1,3 +1,4 @@
+using SmartPackageHub.Common.Services.Messaging;
 using SmartPackageHub.Common.Services.Messaging.Abstractions;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
@@ -125,18 +126,7 @@ namespace HubManagement.Workers
                 return;
             }
 
-            var sendRequest = new SmsSendRequest(
-                notification.Channel.Destination,
-                notification.Content.Body,
-                notification.IdempotencyKey ?? item.IdempotencyKey,
-                SenderId: null,
-                UserDefinedFields: new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["udf1"] = notification.IdempotencyKey ?? item.IdempotencyKey,
-                    ["udf2"] = notification.Id.ToString("N"),
-                    ["udf3"] = notification.PackageId.ToString("N")
-                });
-
+            var sendRequest = BuildSendRequest(notification, item);
             SmsSendResult result;
             if (string.Equals(item.Channel, nameof(ChannelType.WhatsApp), StringComparison.OrdinalIgnoreCase))
                 result = await whatsAppSender.SendAsync(sendRequest, cancellationToken).ConfigureAwait(false);
@@ -161,6 +151,28 @@ namespace HubManagement.Workers
                 await EnqueueWhatsAppFallbackAsync(notifications, unitOfWork, notification, cancellationToken)
                     .ConfigureAwait(false);
             }
+        }
+
+        private static SmsSendRequest BuildSendRequest(Notification notification, OutboundMessageWorkItem item)
+        {
+            var templateKey = TransactionalSmsTemplates.ResolveDltTemplateKey(notification.Content.TemplateName);
+            var keyForVars = templateKey.Length > 0 ? templateKey : notification.Content.TemplateName;
+            var dltVariables = TransactionalSmsTemplates.TryRecoverDltVariables(keyForVars, notification.Content.Body);
+            var idempotency = notification.IdempotencyKey ?? item.IdempotencyKey;
+
+            return new SmsSendRequest(
+                notification.Channel.Destination,
+                notification.Content.Body,
+                idempotency,
+                SenderId: null,
+                TemplateKey: string.IsNullOrEmpty(templateKey) ? notification.Content.TemplateName : templateKey,
+                DltVariableValues: dltVariables,
+                UserDefinedFields: new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["udf1"] = idempotency,
+                    ["udf2"] = notification.Id.ToString("N"),
+                    ["udf3"] = notification.PackageId.ToString("N")
+                });
         }
 
         /// <summary>

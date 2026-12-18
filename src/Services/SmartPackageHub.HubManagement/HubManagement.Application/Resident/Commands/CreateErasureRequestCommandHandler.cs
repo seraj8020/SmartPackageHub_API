@@ -12,20 +12,26 @@ namespace HubManagement.Application.HubResidents.Commands
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<Society> _societies;
         private readonly IRepository<DataSubjectErasureRequest> _requests;
+        private readonly IRepository<DataSubjectRightsRequest> _rights;
         private readonly ResidentSoftEraseService _erase;
+        private readonly Microsoft.Extensions.Options.IOptions<SmartPackageHub.Common.ConfigOptions.DataRightsOptions> _dataRights;
         private readonly IUnitOfWork _unitOfWork;
 
         public CreateErasureRequestCommandHandler(
             IRepository<Resident> residents,
             IRepository<Society> societies,
             IRepository<DataSubjectErasureRequest> requests,
+            IRepository<DataSubjectRightsRequest> rights,
             ResidentSoftEraseService erase,
+            Microsoft.Extensions.Options.IOptions<SmartPackageHub.Common.ConfigOptions.DataRightsOptions> dataRights,
             IUnitOfWork unitOfWork)
         {
             _residents = residents;
             _societies = societies;
             _requests = requests;
+            _rights = rights;
             _erase = erase;
+            _dataRights = dataRights;
             _unitOfWork = unitOfWork;
         }
 
@@ -77,7 +83,19 @@ namespace HubManagement.Application.HubResidents.Commands
                 decision.RequiresSocietyApproval,
                 decision.ReasonCode);
 
+            var slaDays = Math.Clamp(_dataRights.Value.SlaDays <= 0 ? 30 : _dataRights.Value.SlaDays, 1, 365);
+            var rights = DataSubjectRightsRequest.Create(
+                resident.Id,
+                resident.SocietyId,
+                DataSubjectRightsRequest.TypeErasure,
+                slaDays);
+            rights.MarkInProgress();
+            rights.AttachErasureRequest(erasure.Id);
+            if (decision.RequiresSocietyApproval)
+                rights.PauseSla();
+
             _requests.Insert(erasure);
+            _rights.Insert(rights);
             _erase.WriteAudit(
                 erasure,
                 resident.UserId,
@@ -87,6 +105,7 @@ namespace HubManagement.Application.HubResidents.Commands
                     decision.RequiresSocietyApproval,
                     decision.ReasonCode,
                     decision.ReasonSummary,
+                    RightsRequestId = rights.Id,
                 }));
 
             if (decision.RequiresSocietyApproval)
@@ -107,6 +126,13 @@ namespace HubManagement.Application.HubResidents.Commands
                     cancellationToken)
                 .ConfigureAwait(false);
 
+            var trackedRights = await _rights.GetByIdAsync(rights.Id).ConfigureAwait(false);
+            if (trackedRights is not null)
+            {
+                trackedRights.MarkDone(resident.UserId, "Soft erase completed without society approval.");
+                await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             return new ErasureCommandResult(
                 true,
                 "Your personal data has been erased (soft erase). Package photos may be purged later per retention.",
@@ -114,3 +140,4 @@ namespace HubManagement.Application.HubResidents.Commands
         }
     }
 }
+

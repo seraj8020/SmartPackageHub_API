@@ -1,5 +1,7 @@
 # Deploy Smart Package Hub to Google Cloud (QA)
 
+**Production config todo list (all settings):** [prod-deploy-checklist.md](./prod-deploy-checklist.md)
+
 Target: one **Compute Engine** VM running Docker Compose for API (+ Postgres/Redis) and UI.
 GitHub Actions SSHs in and runs `docker compose up -d --build` when secrets are present.
 

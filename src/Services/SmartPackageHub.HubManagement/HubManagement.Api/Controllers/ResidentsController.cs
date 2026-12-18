@@ -164,6 +164,90 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         }
 
         /// <summary>
+        /// List data-rights requests for this resident (Correction | Erasure).
+        /// </summary>
+        [HttpGet("{id:guid}/data-rights-requests")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(IReadOnlyList<DataSubjectRightsRequestDto>), StatusCodes.Status200OK)]
+        public async Task<ActionResult> ListDataRightsRequests(Guid id, CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var items = await _mediator
+                .Send(new ListMyDataRightsRequestsQuery(id), cancellationToken)
+                .ConfigureAwait(false);
+            return Ok(items);
+        }
+
+        /// <summary>
+        /// Raise a data-rights request: Correction | Erasure.
+        /// </summary>
+        [HttpPost("{id:guid}/data-rights-requests")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(DataSubjectRightsRequestDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult> CreateDataRightsRequest(
+            Guid id,
+            [FromBody] CreateDataRightsRequestDto body,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(body);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var result = await _mediator
+                .Send(new CreateDataRightsRequestCommand(id, body, ReadBearerToken()), cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.Succeeded || result.Request is null)
+                return BadRequest(new { Message = result.Message, request = result.Request });
+
+            return Ok(result.Request);
+        }
+
+        /// <summary>
+        /// Resident applies their correction request (verified profile update) and closes it.
+        /// </summary>
+        [HttpPost("{id:guid}/data-rights-requests/{requestId:guid}/apply-correction")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(DataSubjectRightsRequestDto), StatusCodes.Status200OK)]
+        public async Task<ActionResult> ApplyMyCorrection(
+            Guid id,
+            Guid requestId,
+            [FromBody] DecideDataRightsRequestDto? body,
+            CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var result = await _mediator
+                .Send(
+                    new ApplyMyCorrectionCommand(
+                        id,
+                        requestId,
+                        body?.FullName,
+                        body?.PhoneNumber,
+                        body?.TowerWing,
+                        body?.FlatNumber),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (result.NotFound)
+                return NotFound(new { Message = result.Message });
+            if (result.Forbidden)
+                return StatusCode(StatusCodes.Status403Forbidden, new { Message = result.Message });
+            if (!result.Succeeded || result.Request is null)
+                return BadRequest(new { Message = result.Message });
+
+            return Ok(result.Request);
+        }
+
+        /// <summary>
         /// Current erase / data-rights request for this resident (if any).
         /// </summary>
         [HttpGet("{id:guid}/erasure-requests/current")]

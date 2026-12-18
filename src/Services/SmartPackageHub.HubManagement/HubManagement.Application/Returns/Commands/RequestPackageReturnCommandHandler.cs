@@ -6,6 +6,7 @@ using HubManagement.Core.Hubs.ValueObjects;
 using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
+using SmartPackageHub.Common.Services.Messaging;
 using SmartPackageHub.Common.Services.Messaging.Abstractions;
 using SmartPackageHub.Common.Services.Messaging.Encoding;
 using SmartPackageHub.Common.Services.Messaging.Guards;
@@ -224,10 +225,10 @@ namespace HubManagement.Application.Returns.Commands
                 return null;
 
             const string templateName = "ReturnRequested";
-            var body = SmsEncodingHelper.ToGsm7SafeOtpMessage(
-                "Return request received. Staff will guide pickup/drop. " +
-                $"Package: {package.PkgNumber}. " +
-                $"Courier: {package.CourierPartner ?? "Courier"}.");
+            var copy = TransactionalSmsTemplates.ServiceAlert(
+                $"Return request received. Staff will guide pickup/drop. Courier {package.CourierPartner ?? "Courier"}",
+                package.PkgNumber);
+            var body = copy.Body;
 
             var push = Notification.Create(
                 package.SocietyId,

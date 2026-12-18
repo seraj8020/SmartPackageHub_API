@@ -4,12 +4,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SmartPackageHub.Common.ConfigOptions;
+using SmartPackageHub.Common.Services.Ops.Abstractions;
 
 namespace HubManagement.Workers
 {
     /// <summary>
     /// ENG-DPDP-03: delivered-package retention anonymise/hard-delete after society window.
     /// Safe no-op while <see cref="RetentionPurgeOptions.Enabled"/> is false.
+    /// Failures notify ops via <see cref="IOpsJobAlerter"/>.
     /// </summary>
     public sealed class RetentionPurgeWorker : BackgroundService
     {
@@ -27,21 +29,24 @@ namespace HubManagement.Workers
 
         private static readonly Action<ILogger, Exception?> LogFailed =
             LoggerMessage.Define(
-                LogLevel.Warning,
+                LogLevel.Error,
                 new EventId(3, nameof(RetentionPurgeWorker)),
                 "Retention purge worker failed");
 
         private readonly IServiceScopeFactory _scopes;
         private readonly IOptionsMonitor<RetentionPurgeOptions> _options;
+        private readonly IOpsJobAlerter _opsAlerter;
         private readonly ILogger<RetentionPurgeWorker> _logger;
 
         public RetentionPurgeWorker(
             IServiceScopeFactory scopes,
             IOptionsMonitor<RetentionPurgeOptions> options,
+            IOpsJobAlerter opsAlerter,
             ILogger<RetentionPurgeWorker> logger)
         {
             _scopes = scopes;
             _options = options;
+            _opsAlerter = opsAlerter;
             _logger = logger;
         }
 
@@ -74,6 +79,19 @@ namespace HubManagement.Workers
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     LogFailed(_logger, ex);
+                    try
+                    {
+                        await _opsAlerter.NotifyFailureAsync(
+                                nameof(RetentionPurgeWorker),
+                                "Delivered-package retention purge failed — candidates may pile up until the job recovers.",
+                                ex,
+                                stoppingToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception alertEx) when (alertEx is not OperationCanceledException)
+                    {
+                        LogFailed(_logger, alertEx);
+                    }
                 }
 
                 try

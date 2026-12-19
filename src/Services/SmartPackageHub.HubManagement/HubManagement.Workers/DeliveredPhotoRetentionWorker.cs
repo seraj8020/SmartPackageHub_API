@@ -1,6 +1,5 @@
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
-using HubManagement.Core.Hubs.ValueObjects;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +20,8 @@ public sealed class DeliveredPhotoRetentionWorker : BackgroundService
         LoggerMessage.Define<Guid>(LogLevel.Warning, new EventId(2, nameof(DeliveredPhotoRetentionWorker)), "Failed to purge retained intake photo {ImageId}.");
     private static readonly Action<ILogger, Guid, Exception?> LogEvidencePurgeFailed =
         LoggerMessage.Define<Guid>(LogLevel.Warning, new EventId(3, nameof(DeliveredPhotoRetentionWorker)), "Failed to purge retained delivery evidence {EvidenceId}.");
+    private static readonly Action<ILogger, string, Guid, Guid, Guid?, string, Exception?> LogDryRunCandidate =
+        LoggerMessage.Define<string, Guid, Guid, Guid?, string>(LogLevel.Information, new EventId(5, nameof(DeliveredPhotoRetentionWorker)), "Dry-run photo candidate. Type={PhotoType}, PhotoRecordId={PhotoRecordId}, PackageId={PackageId}, ResidentId={ResidentId}, StorageKey={StorageKey}.");
     private static readonly Action<ILogger, int, int, int, bool, Exception?> LogBatchCompleted =
         LoggerMessage.Define<int, int, int, bool>(LogLevel.Information, new EventId(4, nameof(DeliveredPhotoRetentionWorker)), "Delivered photo retention batch complete. Deleted={Deleted}, Skipped={Skipped}, Failed={Failed}, DryRun={DryRun}.");
 
@@ -89,14 +90,17 @@ public sealed class DeliveredPhotoRetentionWorker : BackgroundService
             var arrivals = await (from image in db.PackageImages.AsNoTracking()
                 join package in db.Packages.AsNoTracking() on image.PackageId equals package.Id
                 where package.Status == PackageStatus.Delivered && !failedIds.Contains(image.Id)
-                let deliveredAt = db.Deliveries.Where(d => d.PackageId == package.Id && d.Status == DeliveryStatus.Completed)
+                let deliveredAt = db.Deliveries.Where(d => d.PackageId == package.Id && d.Status.Value == "Completed")
                     .Select(d => (DateTime?)d.DeliveredAt).Max()
                 where deliveredAt != null && deliveredAt <= deliveredBefore
                 orderby deliveredAt
-                select new { image.Id, image.StorageKey }).Take(batchSize).ToListAsync(cancellationToken).ConfigureAwait(false);
+                select new { image.Id, image.StorageKey, image.Kind, PackageId = package.Id, package.ResidentId })
+                .Take(batchSize).ToListAsync(cancellationToken).ConfigureAwait(false);
             if (arrivals.Count == 0) break;
             if (dryRun)
             {
+                foreach (var image in arrivals)
+                    LogDryRunCandidate(_logger, image.Kind, image.Id, image.PackageId, image.ResidentId, image.StorageKey, null);
                 skipped += arrivals.Count;
                 break;
             }
@@ -138,13 +142,16 @@ public sealed class DeliveredPhotoRetentionWorker : BackgroundService
             var evidence = await (from item in db.PackageDeliveryEvidence.AsNoTracking()
                 join package in db.Packages.AsNoTracking() on item.PackageId equals package.Id
                 join delivery in db.Deliveries.AsNoTracking() on item.DeliveryId equals delivery.Id
-                where package.Status == PackageStatus.Delivered && delivery.Status == DeliveryStatus.Completed
+                where package.Status == PackageStatus.Delivered && delivery.Status.Value == "Completed"
                     && delivery.DeliveredAt <= deliveredBefore && !failedIds.Contains(item.Id)
                 orderby delivery.DeliveredAt
-                select new { item.Id, item.StorageKey }).Take(batchSize).ToListAsync(cancellationToken).ConfigureAwait(false);
+                select new { item.Id, item.StorageKey, item.Kind, PackageId = package.Id, package.ResidentId })
+                .Take(batchSize).ToListAsync(cancellationToken).ConfigureAwait(false);
             if (evidence.Count == 0) break;
             if (dryRun)
             {
+                foreach (var item in evidence)
+                    LogDryRunCandidate(_logger, item.Kind, item.Id, item.PackageId, item.ResidentId, item.StorageKey, null);
                 skipped += evidence.Count;
                 break;
             }

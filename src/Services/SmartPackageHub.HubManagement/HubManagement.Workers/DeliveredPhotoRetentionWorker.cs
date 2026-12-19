@@ -94,7 +94,7 @@ public sealed class DeliveredPhotoRetentionWorker : BackgroundService
                     .Select(d => (DateTime?)d.DeliveredAt).Max()
                 where deliveredAt != null && deliveredAt <= deliveredBefore
                 orderby deliveredAt
-                select new { image.Id, image.StorageKey, image.Kind, PackageId = package.Id, package.ResidentId })
+                select new { image.Id, image.IntakeId, image.StorageKey, image.Kind, PackageId = package.Id, package.ResidentId })
                 .Take(batchSize).ToListAsync(cancellationToken).ConfigureAwait(false);
             if (arrivals.Count == 0) break;
             if (dryRun)
@@ -110,6 +110,13 @@ public sealed class DeliveredPhotoRetentionWorker : BackgroundService
                 try
                 {
                     await photos.DeleteAsync(image.StorageKey, cancellationToken).ConfigureAwait(false);
+                    if (string.Equals(image.Kind, "Damage", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await db.PackageIntakes
+                            .Where(x => x.Id == image.IntakeId && x.DamageImagePath == image.StorageKey)
+                            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.DamageImagePath, (string?)null), cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                     await db.PackageImages.Where(x => x.Id == image.Id).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
                     deleted++;
                 }

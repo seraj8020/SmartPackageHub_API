@@ -1,6 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.DeliverySlots.DTOs
 {
     /// <summary>One retained schedule change for a package (active or superseded).</summary>
+    [ExcludeFromCodeCoverage]
     public sealed class DeliveryScheduleHistoryItemDto
     {
         public Guid Id { get; set; }

@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class CreateDataRightsRequestDto
     {
-        /// <summary>Correction | Erasure</summary>
+        /// <summary>Access | Correction | Erasure</summary>
         public string RequestType { get; set; } = string.Empty;
 
         public string? Detail { get; set; }

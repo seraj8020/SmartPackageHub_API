@@ -2,9 +2,11 @@ using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
 {
+    [ExcludeFromCodeCoverage]
     internal sealed class PackageReturnEntityConfiguration : IEntityTypeConfiguration<PackageReturn>
     {
         public void Configure(EntityTypeBuilder<PackageReturn> builder)

@@ -1,6 +1,8 @@
-﻿
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubUsers.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class UpdateUserRequest
     {
         public string? Username { get; set; }

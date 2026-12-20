@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Analytics.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class AuditPackageSearchPageDto
     {
         public IReadOnlyList<AuditPackageSearchItemDto> Items { get; set; } = Array.Empty<AuditPackageSearchItemDto>();

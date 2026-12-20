@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
@@ -20,6 +21,7 @@ namespace HubManagement.Application.HubResidents.Commands
         private readonly ResidentSoftEraseService _erase;
         private readonly DataRightsOptions _dataRights;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly SensitiveAuditWriter _audit;
 
         public CreateDataRightsRequestCommandHandler(
             IRepository<Resident> residents,
@@ -28,6 +30,7 @@ namespace HubManagement.Application.HubResidents.Commands
             IRepository<DataSubjectErasureRequest> erasures,
             ResidentSoftEraseService erase,
             IOptions<DataRightsOptions> dataRights,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork)
         {
             _residents = residents;
@@ -37,6 +40,7 @@ namespace HubManagement.Application.HubResidents.Commands
             _erase = erase;
             ArgumentNullException.ThrowIfNull(dataRights);
             _dataRights = dataRights.Value;
+            _audit = audit;
             _unitOfWork = unitOfWork;
         }
 
@@ -53,13 +57,17 @@ namespace HubManagement.Application.HubResidents.Commands
             {
                 return new DataRightsCommandResult(
                     false,
-                    "Request type must be Correction or Erasure.");
+                    "Request type must be Access, Correction, or Erasure.");
             }
 
             var type = DataSubjectRightsRequest.NormaliseType(body.RequestType);
             var resident = await _residents.GetByIdAsync(request.ResidentId).ConfigureAwait(false);
             if (resident is null)
                 return new DataRightsCommandResult(false, "Resident was not found.", NotFound: true);
+
+            var society = await _societies.GetByIdAsync(resident.SocietyId).ConfigureAwait(false);
+            if (society is null)
+                return new DataRightsCommandResult(false, "Society was not found.", NotFound: true);
 
             var openSameType = _rights.FetchMulti(
                     r => r.ResidentId == resident.Id
@@ -79,16 +87,42 @@ namespace HubManagement.Application.HubResidents.Commands
 
             return type switch
             {
+                DataSubjectRightsRequest.TypeAccess =>
+                    await CreateAccessAsync(resident, society, body, cancellationToken).ConfigureAwait(false),
                 DataSubjectRightsRequest.TypeCorrection =>
-                    await CreateCorrectionAsync(resident, body, cancellationToken).ConfigureAwait(false),
+                    await CreateCorrectionAsync(resident, society, body, cancellationToken).ConfigureAwait(false),
                 DataSubjectRightsRequest.TypeErasure =>
-                    await CreateErasureAsync(resident, request, cancellationToken).ConfigureAwait(false),
+                    await CreateErasureAsync(resident, society, request, cancellationToken).ConfigureAwait(false),
                 _ => new DataRightsCommandResult(false, "Unsupported request type.")
             };
         }
 
+        private async Task<DataRightsCommandResult> CreateAccessAsync(
+            Resident resident,
+            Society society,
+            CreateDataRightsRequestDto body,
+            CancellationToken cancellationToken)
+        {
+            var rights = DataSubjectRightsRequest.Create(
+                resident.Id,
+                resident.SocietyId,
+                DataSubjectRightsRequest.TypeAccess,
+                DataRightsTimeline.FulfilDays(_dataRights),
+                body.Detail);
+            DataRightsTimeline.ApplyNewRequest(rights, society.TimeZoneId, _dataRights);
+            _rights.Insert(rights);
+            StageRights(rights, resident.UserId, SensitiveAuditActions.RightsRequestCreated);
+            await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+            return new DataRightsCommandResult(
+                true,
+                "Access request received. It will be acknowledged within 2 business days and fulfilled within 30 calendar days.",
+                DataRightsRequestMapper.ToDto(rights, MapContext(resident, society)));
+        }
+
         private async Task<DataRightsCommandResult> CreateCorrectionAsync(
             Resident resident,
+            Society society,
             CreateDataRightsRequestDto body,
             CancellationToken cancellationToken)
         {
@@ -120,21 +154,23 @@ namespace HubManagement.Application.HubResidents.Commands
                 resident.Id,
                 resident.SocietyId,
                 DataSubjectRightsRequest.TypeCorrection,
-                Math.Clamp(_dataRights.SlaDays, 1, 365),
+                DataRightsTimeline.FulfilDays(_dataRights),
                 body.Detail,
                 payload);
-            rights.MarkInProgress();
+            DataRightsTimeline.ApplyNewRequest(rights, society.TimeZoneId, _dataRights);
             _rights.Insert(rights);
+            StageRights(rights, resident.UserId, SensitiveAuditActions.RightsRequestCreated);
             await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             return new DataRightsCommandResult(
                 true,
-                "Correction request submitted. Society admin will verify and apply the update.",
-                DataRightsRequestMapper.ToDto(rights, resident));
+                "Correction request received. It will be acknowledged within 2 business days and fulfilled within 30 calendar days.",
+                DataRightsRequestMapper.ToDto(rights, MapContext(resident, society)));
         }
 
         private async Task<DataRightsCommandResult> CreateErasureAsync(
             Resident resident,
+            Society society,
             CreateDataRightsRequestCommand request,
             CancellationToken cancellationToken)
         {
@@ -159,10 +195,6 @@ namespace HubManagement.Application.HubResidents.Commands
                     "An erase request is already in progress.");
             }
 
-            var society = await _societies.GetByIdAsync(resident.SocietyId).ConfigureAwait(false);
-            if (society is null)
-                return new DataRightsCommandResult(false, "Society was not found.", NotFound: true);
-
             var decision = ErasureApprovalPolicy.Evaluate(
                 resident,
                 society,
@@ -172,9 +204,9 @@ namespace HubManagement.Application.HubResidents.Commands
                 resident.Id,
                 resident.SocietyId,
                 DataSubjectRightsRequest.TypeErasure,
-                Math.Clamp(_dataRights.SlaDays, 1, 365),
+                DataRightsTimeline.FulfilDays(_dataRights),
                 request.Body.Detail);
-            rights.MarkInProgress();
+            DataRightsTimeline.ApplyNewRequest(rights, society.TimeZoneId, _dataRights);
 
             var erasure = DataSubjectErasureRequest.Create(
                 resident.Id,
@@ -186,6 +218,7 @@ namespace HubManagement.Application.HubResidents.Commands
 
             _erasures.Insert(erasure);
             _rights.Insert(rights);
+            StageRights(rights, resident.UserId, SensitiveAuditActions.RightsRequestCreated);
             _erase.WriteAudit(
                 erasure,
                 resident.UserId,
@@ -204,8 +237,8 @@ namespace HubManagement.Application.HubResidents.Commands
                 await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new DataRightsCommandResult(
                     true,
-                    "Erase request submitted. Waiting for society approval — SLA is paused.",
-                    DataRightsRequestMapper.ToDto(rights, resident));
+                    "Erase request received. Waiting for society approval — fulfilment SLA is paused.",
+                    DataRightsRequestMapper.ToDto(rights, MapContext(resident, society)));
             }
 
             await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -220,18 +253,47 @@ namespace HubManagement.Application.HubResidents.Commands
             var tracked = await _rights.GetByIdAsync(rights.Id).ConfigureAwait(false);
             if (tracked is not null)
             {
-                tracked.MarkDone(resident.UserId, "Soft erase completed without society approval.");
+                tracked.MarkDone(
+                    resident.UserId,
+                    "Soft erase completed without society approval.",
+                    outcome: DataSubjectRightsRequest.OutcomeErased);
+                StageRights(tracked, resident.UserId, SensitiveAuditActions.RightsRequestCompleted, tracked.Outcome);
                 await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new DataRightsCommandResult(
                     true,
                     "Your personal data has been erased (soft erase). Package photos may be purged later per retention.",
-                    DataRightsRequestMapper.ToDto(tracked, resident));
+                    DataRightsRequestMapper.ToDto(tracked, MapContext(resident, society)));
             }
 
             return new DataRightsCommandResult(
                 true,
                 "Your personal data has been erased (soft erase).",
-                DataRightsRequestMapper.ToDto(rights, resident));
+                DataRightsRequestMapper.ToDto(rights, MapContext(resident, society)));
         }
+
+        private void StageRights(
+            DataSubjectRightsRequest rights,
+            Guid actorUserId,
+            string action,
+            string? outcome = null)
+        {
+            _audit.Stage(
+                rights.SocietyId,
+                actorUserId,
+                nameof(DataSubjectRightsRequest),
+                rights.Id,
+                action,
+                new { rights.RequestType, rights.Status, outcome });
+        }
+
+        private DataRightsMapContext MapContext(Resident resident, Society society) =>
+            new()
+            {
+                Resident = resident,
+                TimeZoneId = society.TimeZoneId,
+                AcknowledgeBusinessDays = DataRightsTimeline.AcknowledgeBusinessDays(_dataRights),
+                FulfilDays = DataRightsTimeline.FulfilDays(_dataRights),
+                SocietyName = society.Name,
+            };
     }
 }

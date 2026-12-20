@@ -1,0 +1,40 @@
+name: API Tests
+
+on:
+  push:
+    branches: [Development, QA]
+  pull_request:
+    branches: [Development, QA]
+  workflow_dispatch:
+
+concurrency:
+  group: api-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Run unit tests with coverage
+        run: bash scripts/run-tests.sh unit coverage
+      - name: Upload unit coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage
+          path: TestResults
+          retention-days: 7
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Run integration tests
+        run: bash scripts/run-tests.sh integration

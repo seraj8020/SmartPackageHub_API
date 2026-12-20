@@ -1,7 +1,9 @@
 using HubManagement.Core.Hubs.Entities;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.Societies.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class SocietyOffboardCommandResult
     {
         public bool Found { get; init; }

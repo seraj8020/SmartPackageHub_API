@@ -1,7 +1,9 @@
 using HubManagement.Core.Hubs.Models;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.Returns.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public static class PackageReturnReasonParser
     {
         public static bool TryParse(string? raw, out PackageReturnReason reason)

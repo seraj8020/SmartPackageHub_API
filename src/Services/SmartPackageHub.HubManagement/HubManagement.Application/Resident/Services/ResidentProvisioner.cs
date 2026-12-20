@@ -139,7 +139,8 @@ namespace HubManagement.Application.HubResidents.Services
                         consentLog.PolicyVersion,
                         consentLog.CoreServiceAccepted,
                         consentLog.MarketingAccepted,
-                        consentLog.AnalyticsAccepted);
+                        consentLog.AnalyticsAccepted,
+                        consentLog.Action);
                     consentLogs.Insert(recorded);
                     await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
                 }

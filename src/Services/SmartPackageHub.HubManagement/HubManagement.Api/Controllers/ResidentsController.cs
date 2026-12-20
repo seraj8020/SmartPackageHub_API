@@ -135,7 +135,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         }
 
         /// <summary>
-        /// Record informed consent (first login or notice/policy version change).
+        /// Record informed consent: first mobile use after admin import, settings update, or withdraw.
         /// </summary>
         [HttpPost("{id:guid}/consent")]
         [MapToApiVersion(ApiVersions.V2)]
@@ -164,7 +164,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         }
 
         /// <summary>
-        /// List data-rights requests for this resident (Correction | Erasure).
+        /// List data-rights requests for this resident (Access | Correction | Erasure).
         /// </summary>
         [HttpGet("{id:guid}/data-rights-requests")]
         [MapToApiVersion(ApiVersions.V2)]
@@ -183,7 +183,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         }
 
         /// <summary>
-        /// Raise a data-rights request: Correction | Erasure.
+        /// Raise a data-rights request: Access | Correction | Erasure.
         /// </summary>
         [HttpPost("{id:guid}/data-rights-requests")]
         [MapToApiVersion(ApiVersions.V2)]

@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.DeliverySlots.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class DeliverySlotWindowDto
     {
         public DateTime WindowStart { get; set; }

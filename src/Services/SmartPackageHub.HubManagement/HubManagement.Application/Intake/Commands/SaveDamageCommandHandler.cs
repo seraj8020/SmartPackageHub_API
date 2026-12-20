@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 using HubManagement.Application.Intake.Helpers;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.Intake.Services;
 
 namespace HubManagement.Application.Intake.Commands
@@ -20,20 +21,26 @@ namespace HubManagement.Application.Intake.Commands
                 "Saved damage details for intake {IntakeId} for Package {PackageId}");
         private readonly IRepository<PackageIntake> _intakes;
         private readonly IRepository<PackageImage> _images;
+        private readonly IRepository<Package> _packages;
         private readonly IParcelPhotoStore _photos;
         private readonly ILogger<SaveDamageCommandHandler> _logger;
+        private readonly SensitiveAuditWriter _audit;
 
         public SaveDamageCommandHandler(
             IRepository<PackageIntake> intakes,
             IRepository<PackageImage> images,
+            IRepository<Package> packages,
             IParcelPhotoStore photos,
             ILogger<SaveDamageCommandHandler> logger,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _intakes = intakes;
             _images = images;
+            _packages = packages;
             _photos = photos;
             _logger = logger;
+            _audit = audit;
         }
 
         public override async Task<DamageSaveResult> Handle(SaveDamageCommand request, CancellationToken cancellationToken)
@@ -71,6 +78,24 @@ namespace HubManagement.Application.Intake.Commands
             intake.IsDamaged = true;
             if (!string.IsNullOrWhiteSpace(request.Request.Note))
                 intake.DamageNote = IntakeText.Clean(request.Request.Note, 240);
+
+            if (!string.IsNullOrWhiteSpace(request.Request.ImageBase64))
+            {
+                var package = await _packages.GetByIdAsync(intake.PackageId).ConfigureAwait(false);
+                var actor = intake.StaffUserId is Guid staffId && staffId != Guid.Empty
+                    ? staffId
+                    : package?.StaffUserId ?? Guid.Empty;
+                if (package is not null)
+                {
+                    _audit.Stage(
+                        package.SocietyId,
+                        actor,
+                        nameof(Package),
+                        package.Id,
+                        SensitiveAuditActions.PhotoCaptured,
+                        new { kind = "damage", intakeId = intake.Id });
+                }
+            }
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
             LogSaveDamageImageConfirmed(_logger, intake.Id, intake.PackageId.ToString(), null);

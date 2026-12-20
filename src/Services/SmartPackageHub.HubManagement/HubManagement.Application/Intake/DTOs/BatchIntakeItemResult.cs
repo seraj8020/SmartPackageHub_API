@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Intake.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class BatchIntakeItemResult
     {
         public string? ClientRequestId { get; set; }

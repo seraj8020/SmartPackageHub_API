@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Support.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class FaqArticleInput
     {
         public string Category { get; set; } = string.Empty;

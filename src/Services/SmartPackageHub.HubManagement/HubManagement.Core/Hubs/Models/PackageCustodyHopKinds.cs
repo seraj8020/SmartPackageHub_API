@@ -1,6 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Core.Hubs.Models
 {
     /// <summary>Stable kind strings for internal package chain-of-custody hops.</summary>
+    [ExcludeFromCodeCoverage]
     public static class PackageCustodyHopKinds
     {
         public const string ReceivedAtHub = "received-at-hub";

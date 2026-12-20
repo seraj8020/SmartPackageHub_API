@@ -13,6 +13,7 @@ using HubManagement.Application.Intake.Services;
 using HubManagement.Application.DeliverySlots.Helpers;
 using HubManagement.Application.DeliverySlots.Services;
 using HubManagement.Application.PackageHub.DTOs;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.PackageHub.Services;
 
 namespace HubManagement.Application.PackageHub.Commands
@@ -41,6 +42,7 @@ namespace HubManagement.Application.PackageHub.Commands
         private readonly IntakeNotificationChannel _queue;
         private readonly IFeatureFlags _featureFlags;
         private readonly ILogger<AssignShelfCommandHandler> _logger;
+        private readonly SensitiveAuditWriter _audit;
 
         public AssignShelfCommandHandler(
             IRepository<Package> packages,
@@ -57,6 +59,7 @@ namespace HubManagement.Application.PackageHub.Commands
             IntakeNotificationChannel queue,
             IFeatureFlags featureFlags,
             ILogger<AssignShelfCommandHandler> logger,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _packages = packages;
@@ -73,6 +76,7 @@ namespace HubManagement.Application.PackageHub.Commands
             _queue = queue;
             _featureFlags = featureFlags;
             _logger = logger;
+            _audit = audit;
         }
 
         public override async Task<AssignShelfResult> Handle(AssignShelfCommand request, CancellationToken cancellationToken)
@@ -123,6 +127,16 @@ namespace HubManagement.Application.PackageHub.Commands
             }
 
             var (otp, resident) = await IssuePickupOtpIfNeededAsync(package, shelf).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(otp) && resident is not null)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    package.StaffUserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PickupOtpGenerated,
+                    new { purpose = "Pickup", regenerated = false, source = "shelf", residentId = resident.Id });
+            }
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
 

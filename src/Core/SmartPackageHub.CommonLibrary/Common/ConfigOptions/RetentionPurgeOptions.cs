@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.ConfigOptions
 {
     /// <summary>
     /// Automated delivered-package retention purge (ENG-DPDP-03). Disabled until enabled per environment.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class RetentionPurgeOptions
     {
         public const string SectionName = "RetentionPurge";

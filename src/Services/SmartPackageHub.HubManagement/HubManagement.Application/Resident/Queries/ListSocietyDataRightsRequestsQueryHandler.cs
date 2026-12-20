@@ -12,27 +12,30 @@ namespace HubManagement.Application.HubResidents.Queries
     {
         private readonly IRepository<DataSubjectRightsRequest> _rights;
         private readonly IRepository<Resident> _residents;
+        private readonly IRepository<Society> _societies;
 
         public ListSocietyDataRightsRequestsQueryHandler(
             IRepository<DataSubjectRightsRequest> rights,
-            IRepository<Resident> residents)
+            IRepository<Resident> residents,
+            IRepository<Society> societies)
         {
             _rights = rights;
             _residents = residents;
+            _societies = societies;
         }
 
-        public Task<DataRightsListResult> Handle(
+        public async Task<DataRightsListResult> Handle(
             ListSocietyDataRightsRequestsQuery request,
             CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(request);
             if (!ErasureAccess.CanDecide(request.Role, request.SocietyIds, request.SocietyId))
             {
-                return Task.FromResult(new DataRightsListResult(
+                return new DataRightsListResult(
                     false,
                     "You cannot view data-rights requests for this society.",
                     Array.Empty<DataSubjectRightsRequestDto>(),
-                    Forbidden: true));
+                    Forbidden: true);
             }
 
             // Materialize society rows first — EF cannot translate string.Equals(..., StringComparison).
@@ -55,21 +58,31 @@ namespace HubManagement.Application.HubResidents.Queries
                     .ToList();
             }
 
-            var list = rows.OrderByDescending(r => r.RequestedAtUtc).ToList();
-            var residentIds = list.Select(r => r.ResidentId).Distinct().ToList();
+            var society = await _societies.GetByIdAsync(request.SocietyId).ConfigureAwait(false);
+            var residentIds = rows.Select(r => r.ResidentId).Distinct().ToList();
             var residents = residentIds.Count == 0
                 ? new Dictionary<Guid, Resident>()
                 : _residents.FetchMulti(r => residentIds.Contains(r.Id), noTracking: true)
                     .AsEnumerable()
                     .ToDictionary(r => r.Id);
 
-            var dtos = list.Select(r =>
+            var dtos = rows.Select(r =>
             {
                 residents.TryGetValue(r.ResidentId, out var resident);
-                return DataRightsRequestMapper.ToDto(r, resident);
-            }).ToList();
+                return DataRightsRequestMapper.ToDto(
+                    r,
+                    new DataRightsMapContext
+                    {
+                        Resident = resident,
+                        TimeZoneId = society?.TimeZoneId,
+                        SocietyName = society?.Name,
+                    });
+            })
+                .OrderByDescending(r => r.Overdue)
+                .ThenByDescending(r => r.RequestedAtUtc)
+                .ToList();
 
-            return Task.FromResult(new DataRightsListResult(true, "OK", dtos));
+            return new DataRightsListResult(true, "OK", dtos);
         }
     }
 }

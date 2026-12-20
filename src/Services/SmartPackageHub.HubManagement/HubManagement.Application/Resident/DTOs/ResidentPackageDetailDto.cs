@@ -1,10 +1,12 @@
 using HubManagement.Application.DeliverySlots.DTOs;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.HubResidents.DTOs
 {
     /// <summary>
     /// Full resident package payload. Hub intake damage and resident return request are separate optional sections.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ResidentPackageDetailDto
     {
         public Guid Id { get; set; }

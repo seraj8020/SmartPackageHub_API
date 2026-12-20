@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.ConfigOptions
 {
+    [ExcludeFromCodeCoverage]
     public sealed class Fast2SmsOptions
     {
         public const string SectionName = "Fast2Sms";

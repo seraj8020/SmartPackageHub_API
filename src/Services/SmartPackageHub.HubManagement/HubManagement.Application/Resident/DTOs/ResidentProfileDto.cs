@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class ResidentProfileDto
     {
         public Guid Id { get; init; }

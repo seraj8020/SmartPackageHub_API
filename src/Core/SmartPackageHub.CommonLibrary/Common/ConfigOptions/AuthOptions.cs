@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.ConfigOptions
 {
     /// <summary>
     /// Auth behaviour toggles. Used with FeatureFlags:SmsOtp for cheap local/dev login.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class AuthOptions
     {
         public const string SectionName = "Auth";

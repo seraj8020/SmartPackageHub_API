@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Couriers.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class CourierAgentDto
     {
         public Guid Id { get; set; }

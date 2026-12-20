@@ -1,4 +1,4 @@
-﻿using HubManagement.Core.Hubs.ValueObjects;
+using HubManagement.Core.Hubs.ValueObjects;
 using SmartPackageHub.Domains.Abstractions.Entities;
 using System.ComponentModel.DataAnnotations;
 

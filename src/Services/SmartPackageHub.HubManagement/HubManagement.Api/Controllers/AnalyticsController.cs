@@ -1,6 +1,7 @@
 using HubManagement.Application.Analytics.Commands;
 using HubManagement.Application.Analytics.DTOs;
 using HubManagement.Application.Analytics.Queries;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.Auth.Services;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -20,11 +21,16 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
     {
         private readonly IMediator _mediator;
         private readonly PlatformAdminSessionStore _sessions;
+        private readonly ResidentDataExportService _exports;
 
-        public AnalyticsController(IMediator mediator, PlatformAdminSessionStore sessions)
+        public AnalyticsController(
+            IMediator mediator,
+            PlatformAdminSessionStore sessions,
+            ResidentDataExportService exports)
         {
             _mediator = mediator;
             _sessions = sessions;
+            _exports = exports;
         }
 
         /// <summary>
@@ -159,6 +165,38 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             return Ok(result);
         }
 
+        /// <summary>Search sensitive mailroom audit events by society, action, entity, actor, or date.</summary>
+        [HttpGet("audit/events")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(SensitiveAuditEventPageDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> SearchSensitiveAuditEvents(
+            [FromQuery] Guid? societyId,
+            [FromQuery] string? q = null,
+            [FromQuery] string? action = null,
+            [FromQuery] Guid? entityId = null,
+            [FromQuery] DateOnly? fromDate = null,
+            [FromQuery] DateOnly? toDate = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            CancellationToken cancellationToken = default)
+        {
+            if (!TryResolveSocietyScope(societyId, out var scope, out var error))
+                return error!;
+            if (fromDate is DateOnly from && toDate is DateOnly to && from > to)
+                return BadRequest(new { message = "fromDate cannot be after toDate." });
+            if (page < 1 || pageSize < 1 || pageSize > 100)
+                return BadRequest(new { message = "page must be positive and pageSize must be between 1 and 100." });
+
+            var result = await _mediator
+                .Send(
+                    new SearchSensitiveAuditEventsQuery(scope, q, action, entityId, fromDate, toDate, page, pageSize),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return Ok(result);
+        }
+
         /// <summary>Full custody history for one package (searchable audit trail detail).</summary>
         [HttpGet("audit/packages/{packageId:guid}/timeline")]
         [MapToApiVersion(ApiVersions.V2)]
@@ -182,33 +220,47 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         }
 
         /// <summary>
-        /// CSV export of custody history for reports. Uses the same filters as audit search.
-        /// Pass <c>packageId</c> to export one package timeline only.
+        /// Direct CSV download is disabled. Confirm the personal-data export, then redeem the short-lived link.
         /// </summary>
         [HttpGet("audit/packages/export")]
         [MapToApiVersion(ApiVersions.V2)]
-        [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
-        public async Task<ActionResult> ExportAuditTrail(
-            [FromQuery] Guid? societyId = null,
-            [FromQuery] string? q = null,
-            [FromQuery] string? courier = null,
-            [FromQuery] DateOnly? fromDate = null,
-            [FromQuery] DateOnly? toDate = null,
-            [FromQuery] Guid? packageId = null,
+        public ActionResult ExportAuditTrail()
+        {
+            if (!TryGetExportSession(out _, out var error))
+                return error!;
+            return BadRequest(new { Message = "Confirm the personal-data download before exporting." });
+        }
+
+        /// <summary>
+        /// Confirmed CSV export of custody history. Returns a short-lived download link.
+        /// Pass <c>packageId</c> to export one package timeline only.
+        /// </summary>
+        [HttpPost("audit/packages/export")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(ResidentDataExportLinkDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> ConfirmAuditTrailExport(
+            [FromBody] ConfirmResidentDataExportRequest? body,
             CancellationToken cancellationToken = default)
         {
-            if (!TryResolveSocietyScope(societyId, out var scope, out var error))
+            if (body is null || !body.Confirmed)
+                return BadRequest(new { Message = "Confirm the personal-data download before exporting." });
+            if (!TryResolveSocietyScope(body.SocietyId, out var scope, out var error))
                 return error!;
-            if (fromDate is DateOnly from && toDate is DateOnly to && from > to)
+            if (!TryGetExportSession(out var session, out error))
+                return error!;
+            if (body.FromDate is DateOnly from && body.ToDate is DateOnly to && from > to)
                 return BadRequest(new { message = "fromDate cannot be after toDate." });
 
-            var result = await _mediator
-                .Send(new ExportAuditTrailQuery(scope, q, courier, fromDate, toDate, packageId), cancellationToken)
+            var link = await _exports
+                .IssueAuditTrailAsync(session!, scope, body, cancellationToken)
                 .ConfigureAwait(false);
-            var bytes = System.Text.Encoding.UTF8.GetBytes(result.CsvContent);
-            return File(bytes, result.ContentType, result.FileName);
+            return Ok(link);
         }
 
         /// <summary>Package rows matching a received or delivered daily dashboard rollup.</summary>
@@ -359,6 +411,19 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             if (string.IsNullOrWhiteSpace(token) || !_sessions.TryGetSession(token, out session))
             {
                 error = Unauthorized(new { Message = "Admin sign-in required." });
+                return false;
+            }
+
+            return true;
+        }
+
+        private bool TryGetExportSession(out PlatformAdminSession? session, out ActionResult? error)
+        {
+            if (!TryGetAdminSession(out session, out error))
+                return false;
+            if (!ResidentDataExportService.CanExport(session!))
+            {
+                error = StatusCode(StatusCodes.Status403Forbidden, new { Message = "Export permission is required." });
                 return false;
             }
 

@@ -1,9 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Societies.DTOs
 {
     /// <summary>
     /// Shelf occupancy. Default: Shelved + ReturnShelved.
     /// With IncludeDispatchedReserved: also Dispatched packages that still reference the shelf.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ShelfInventoryDto
     {
         public Guid Id { get; set; }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
 using MediatR;
@@ -14,18 +15,21 @@ namespace HubManagement.Application.HubResidents.Commands
         private readonly IRepository<Resident> _residents;
         private readonly ResidentSoftEraseService _erase;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly SensitiveAuditWriter _audit;
 
         public RejectErasureRequestCommandHandler(
             IRepository<DataSubjectErasureRequest> requests,
             IRepository<DataSubjectRightsRequest> rights,
             IRepository<Resident> residents,
             ResidentSoftEraseService erase,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork)
         {
             _requests = requests;
             _rights = rights;
             _residents = residents;
             _erase = erase;
+            _audit = audit;
             _unitOfWork = unitOfWork;
         }
 
@@ -46,6 +50,9 @@ namespace HubManagement.Application.HubResidents.Commands
                     Forbidden: true);
             }
 
+            if (string.IsNullOrWhiteSpace(request.Note))
+                return new ErasureCommandResult(false, "A rejection reason is required.");
+
             try
             {
                 erasure.Reject(request.ActorUserId, request.Note);
@@ -61,7 +68,16 @@ namespace HubManagement.Application.HubResidents.Commands
                              || r.Status == DataSubjectRightsRequest.StatusInProgress))
                 .ToList();
             foreach (var rights in linked)
-                rights.MarkRejected(request.ActorUserId, request.Note ?? "Erase rejected by society admin.");
+            {
+                rights.MarkRejected(request.ActorUserId, request.Note);
+                _audit.Stage(
+                    rights.SocietyId,
+                    request.ActorUserId,
+                    nameof(DataSubjectRightsRequest),
+                    rights.Id,
+                    SensitiveAuditActions.RightsRequestRejected,
+                    new { rights.RequestType, rights.Status, outcome = rights.Outcome });
+            }
 
             _erase.WriteAudit(
                 erasure,

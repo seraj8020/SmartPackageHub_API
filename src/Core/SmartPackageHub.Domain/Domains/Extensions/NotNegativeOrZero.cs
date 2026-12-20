@@ -1,4 +1,4 @@
-﻿
+
 namespace SmartPackageHub.Domains.Extensions
 {
     public record NotNegativeOrZero

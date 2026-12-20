@@ -1,3 +1,4 @@
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Commands;
@@ -18,18 +19,21 @@ namespace HubManagement.Application.HubResidents.Commands
         private readonly IRepository<Package> _packages;
         private readonly IRepository<AuthorizedCollector> _collectors;
         private readonly ILogger<RevokePackageCollectorCommandHandler> _logger;
+        private readonly SensitiveAuditWriter _audit;
 
         public RevokePackageCollectorCommandHandler(
             IRepository<Resident> residents,
             IRepository<Package> packages,
             IRepository<AuthorizedCollector> collectors,
             ILogger<RevokePackageCollectorCommandHandler> logger,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _residents = residents;
             _packages = packages;
             _collectors = collectors;
             _logger = logger;
+            _audit = audit;
         }
 
         protected override async Task<Guid> HandleAsync(RevokePackageCollectorCommand request)
@@ -56,6 +60,13 @@ namespace HubManagement.Application.HubResidents.Commands
             {
                 row.Revoke();
                 _collectors.Update(row);
+                _audit.Stage(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(AuthorizedCollector),
+                    row.Id,
+                    SensitiveAuditActions.CollectorRevoked,
+                    new { packageId = package.Id });
             }
 
             await UnitOfWork!.CommitAsync().ConfigureAwait(false);

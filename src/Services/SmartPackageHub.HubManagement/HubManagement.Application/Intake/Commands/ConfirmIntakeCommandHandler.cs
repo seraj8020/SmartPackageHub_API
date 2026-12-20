@@ -12,6 +12,7 @@ using HubManagement.Application.Intake.Helpers;
 using HubManagement.Application.Intake.Services;
 using HubManagement.Application.PackageHub.DTOs;
 using HubManagement.Application.PackageHub.Services;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.Services;
 
 namespace HubManagement.Application.Intake.Commands
@@ -46,6 +47,7 @@ namespace HubManagement.Application.Intake.Commands
         private readonly IFeatureFlags _featureFlags;
         private readonly ILogger<ConfirmIntakeCommandHandler> _logger;
         private readonly SocietyAccessService _societyAccess;
+        private readonly SensitiveAuditWriter _audit;
 
         public ConfirmIntakeCommandHandler(
             IRepository<Package> packages,
@@ -64,6 +66,7 @@ namespace HubManagement.Application.Intake.Commands
             IFeatureFlags featureFlags,
             ILogger<ConfirmIntakeCommandHandler> logger,
             SocietyAccessService societyAccess,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _packages = packages;
@@ -82,6 +85,7 @@ namespace HubManagement.Application.Intake.Commands
             _featureFlags = featureFlags;
             _logger = logger;
             _societyAccess = societyAccess;
+            _audit = audit;
         }
 
         public override async Task<IntakeStatusResult<ConfirmIntakeResponse>> Handle(ConfirmIntakeCommand request, CancellationToken cancellationToken)
@@ -215,7 +219,7 @@ namespace HubManagement.Application.Intake.Commands
                 photoStored = await LinkPhotoAsync(
                         IntakeText.Clean(request.ClientPhotoId, 80),
                         prior.Id,
-                        priorPackage.Id,
+                        priorPackage,
                         cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -430,7 +434,7 @@ namespace HubManagement.Application.Intake.Commands
                 photoStored = await LinkPhotoAsync(
                         IntakeText.Clean(request.ClientPhotoId, 80),
                         package.PackageIntake.Id,
-                        package.Id,
+                        package,
                         cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -468,7 +472,7 @@ namespace HubManagement.Application.Intake.Commands
         private async Task<bool> LinkPhotoAsync(
             string? clientPhotoId,
             Guid intakeId,
-            Guid packageId,
+            Package package,
             CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(clientPhotoId) || !Guid.TryParse(clientPhotoId, out _))
@@ -476,10 +480,19 @@ namespace HubManagement.Application.Intake.Commands
 
             // LinkAsync writes the storage link once when intake/package ids are known.
             var linked = await IntakePhotoLinker
-                .LinkAsync(_photos, _images, clientPhotoId, intakeId, packageId, cancellationToken)
+                .LinkAsync(_photos, _images, clientPhotoId, intakeId, package.Id, cancellationToken)
                 .ConfigureAwait(false);
             if (linked.Inserted)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    package.StaffUserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoCaptured,
+                    new { kind = "arrival", intakeId });
                 await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
             return linked.Linked;
         }
 

@@ -21,7 +21,7 @@ cd SmartPackageHub_API
 git checkout Development
 ```
 
-Branch flow: merge feature branches into **`Development`**. Promote to **`QA`** to trigger GitHub Actions build/deploy to GCP. Pushes to `Development` do **not** run CI.
+Branch flow: merge feature branches into **`Development`**. Promote to **`QA`** to trigger GitHub Actions build/deploy to GCP. Pushes and pull requests to `Development` or `QA` run the API test workflow.
 
 All paths below assume your current directory is the repository root (`SmartPackageHub_API`), unless a step says otherwise.
 
@@ -239,6 +239,22 @@ On first successful start against an empty database, seed data under `HubManagem
 | Seq sink errors when API runs locally | Point Serilog `serverUrl` to `http://localhost:5341` (host), not `http://seq:5341` (Docker network DNS) |
 | Docker pull fails | Sign in to Docker Hub if rate-limited; retry `docker compose pull` |
 
+## Tests
+
+Unit tests use **xUnit** and **Moq**. Integration tests also use xUnit, `WebApplicationFactory`, and Testcontainers (PostgreSQL + Redis). Integration tests refuse the live `PackageHubRevamp` database.
+
+From the repository root:
+
+```bat
+powershell -File scripts\run-tests.ps1 -Scope unit
+powershell -File scripts\run-tests.ps1 -Scope integration
+powershell -File scripts\run-tests.ps1 -Scope all -Coverage
+```
+
+Coverage output is written under `TestResults`. Classes that should not count toward coverage (DTOs, options, migrations, EF configurations, DI modules) are marked `[ExcludeFromCodeCoverage]`.
+
+CI runs unit and integration tests on Development and QA. QA deploy waits for those tests.
+
 ## Project layout (high level)
 
 ```text
@@ -253,4 +269,6 @@ SmartPackageHub_API/
         ├── HubManagement.Core/        # Domain entities
         ├── HubManagement.Infrastructure/  # EF Core, migrations
         └── HubManagement.Workers/     # Background workers (e.g. outbound SMS)
+├── tests/                             # xUnit unit and integration tests
+└── scripts/run-tests.ps1              # Local test runner
 ```

@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Societies.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class SocietyShelfDto
     {
         public Guid Id { get; set; }

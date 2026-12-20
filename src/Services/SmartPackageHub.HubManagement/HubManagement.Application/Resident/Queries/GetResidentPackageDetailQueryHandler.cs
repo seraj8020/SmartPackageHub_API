@@ -1,4 +1,5 @@
 using AutoMapper;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.DeliverySlots;
 using HubManagement.Application.DeliverySlots.DTOs;
 using HubManagement.Application.DeliverySlots.Helpers;
@@ -26,6 +27,7 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<PackageImage> _images;
         private readonly IRepository<AuthorizedCollector> _collectors;
         private readonly IParcelPhotoStore _photos;
+        private readonly SensitiveAuditWriter _audit;
 
         public GetResidentPackageDetailQueryHandler(
             IMapper mapper,
@@ -39,7 +41,8 @@ namespace HubManagement.Application.HubResidents.Queries
             IRepository<Shelf> shelves,
             IRepository<PackageImage> images,
             IRepository<AuthorizedCollector> collectors,
-            IParcelPhotoStore photos) : base(mapper)
+            IParcelPhotoStore photos,
+            SensitiveAuditWriter audit) : base(mapper)
         {
             _residents = residents;
             _packages = packages;
@@ -52,6 +55,7 @@ namespace HubManagement.Application.HubResidents.Queries
             _images = images;
             _collectors = collectors;
             _photos = photos;
+            _audit = audit;
         }
 
         protected override async Task<ResidentPackageDetailDto?> HandleAsync(GetResidentPackageDetailQuery request)
@@ -72,6 +76,37 @@ namespace HubManagement.Application.HubResidents.Queries
             var arrivalPhoto = await TryResolveArrivalPhotoAsync(resident.Id, package.Id).ConfigureAwait(false);
             var (isDamaged, hubNote) = await ResolveDamageAsync(resident.Id, package.Id, intake)
                 .ConfigureAwait(false);
+            if (arrivalPhoto?.ArrivalPhotoUrl is not null)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoSignedUrlIssued,
+                    new { kind = "arrival", source = "package-detail", signed = arrivalPhoto.ArrivalPhotoExpiresAtUtc is not null });
+            }
+
+            if (hubNote?.DamagePhotoUrl is not null)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoSignedUrlIssued,
+                    new { kind = "damage", source = "package-detail", signed = hubNote.DamagePhotoExpiresAtUtc is not null });
+            }
+
+            if (arrivalPhoto?.ArrivalPhotoUrl is not null || hubNote?.DamagePhotoUrl is not null)
+                await _audit.WriteAsync(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoViewed,
+                    new { source = "package-detail" },
+                    CancellationToken.None).ConfigureAwait(false);
             var yourReturn = await ResolveReturnAsync(resident.Id, package.Id).ConfigureAwait(false);
 
             Shelf? shelf = null;

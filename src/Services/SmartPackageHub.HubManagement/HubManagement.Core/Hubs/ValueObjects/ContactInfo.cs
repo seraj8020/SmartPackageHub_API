@@ -1,4 +1,4 @@
-﻿using SmartPackageHub.Domains.Abstractions.ValueObjects;
+using SmartPackageHub.Domains.Abstractions.ValueObjects;
 
 namespace HubManagement.Core.Hubs.ValueObjects
 {

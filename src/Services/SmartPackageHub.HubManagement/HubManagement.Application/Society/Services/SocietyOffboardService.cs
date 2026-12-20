@@ -394,6 +394,7 @@ namespace HubManagement.Application.Societies.Services
             c.Channel,
             c.NoticeVersion,
             c.PolicyVersion,
+            c.Action,
             c.CoreServiceAccepted,
             c.MarketingAccepted,
             c.AnalyticsAccepted,

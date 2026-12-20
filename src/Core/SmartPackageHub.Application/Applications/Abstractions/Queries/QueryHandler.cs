@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using MediatR;
 
 namespace SmartPackageHub.Applications.Abstractions.Queries

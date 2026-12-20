@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubUsers.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class UpdateResidentRequest
     {
         public string Username { get; set; } = string.Empty;

@@ -1,9 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.ConfigOptions
 {
     /// <summary>
     /// Current privacy notice / policy versions. Bump either value to re-prompt residents.
     /// Keep in sync with Mobile/UI notice copy when the text changes materially.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ConsentNoticeOptions
     {
         public const string SectionName = "ConsentNotice";

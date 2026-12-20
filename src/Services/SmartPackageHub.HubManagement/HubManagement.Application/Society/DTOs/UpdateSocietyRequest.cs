@@ -1,7 +1,9 @@
-﻿using SmartPackageHub.Domains.Abstractions.Models;
+using System.Diagnostics.CodeAnalysis;
+using SmartPackageHub.Domains.Abstractions.Models;
 
 namespace HubManagement.Application.Societies.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class UpdateSocietyRequest
     {
         public string? Name { get; set; }

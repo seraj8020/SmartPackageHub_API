@@ -1,8 +1,10 @@
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.HubUsers.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class UserDetailsDto
     {
         public Guid Id { get; set; }

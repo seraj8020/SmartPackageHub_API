@@ -1,4 +1,4 @@
-﻿
+
 namespace SmartPackageHub.Domains.Abstractions.Guards
 {
     public static partial class GuardClauseExtensions

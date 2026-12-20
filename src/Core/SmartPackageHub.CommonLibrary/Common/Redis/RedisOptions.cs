@@ -1,5 +1,8 @@
-﻿namespace BankingAppDDD.Common.Redis
+using System.Diagnostics.CodeAnalysis;
+
+namespace BankingAppDDD.Common.Redis
 {
+    [ExcludeFromCodeCoverage]
     public class RedisOptions
     {
         public string? ConnectionString { get; set; }

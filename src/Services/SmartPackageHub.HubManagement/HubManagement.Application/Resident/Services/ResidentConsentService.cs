@@ -30,19 +30,28 @@ namespace HubManagement.Application.HubResidents.Services
             Guid residentId,
             CancellationToken cancellationToken)
         {
-            var latest = await GetLatestCoreAcceptanceAsync(residentId, cancellationToken)
-                .ConfigureAwait(false);
-            var required = latest is null
-                || !string.Equals(latest.NoticeVersion, _options.NoticeVersion, StringComparison.Ordinal)
-                || !string.Equals(latest.PolicyVersion, _options.PolicyVersion, StringComparison.Ordinal);
+            var latest = await GetLatestLogAsync(residentId, cancellationToken).ConfigureAwait(false);
+            var active = IsActiveCoreConsent(latest);
 
             return new ResidentConsentStatusDto(
-                required,
+                !active,
                 _options.NoticeVersion,
                 _options.PolicyVersion,
                 latest?.NoticeVersion,
                 latest?.PolicyVersion,
-                _options.PrivacyPolicyUrl);
+                _options.PrivacyPolicyUrl,
+                latest?.CoreServiceAccepted == true,
+                latest?.MarketingAccepted == true,
+                latest?.AnalyticsAccepted == true,
+                latest?.Action);
+        }
+
+        public async Task<bool> HasActiveCoreConsentAsync(
+            Guid residentId,
+            CancellationToken cancellationToken)
+        {
+            var latest = await GetLatestLogAsync(residentId, cancellationToken).ConfigureAwait(false);
+            return IsActiveCoreConsent(latest);
         }
 
         public string? ValidateAcceptance(ResidentConsentAcceptanceDto? consent, bool required)
@@ -50,7 +59,7 @@ namespace HubManagement.Application.HubResidents.Services
             if (consent is null)
                 return required ? "Accept the mailroom privacy notice to continue." : null;
 
-            if (!consent.CoreService)
+            if (required && !consent.CoreService)
                 return "Core mailroom / service consent is required.";
 
             try
@@ -71,12 +80,22 @@ namespace HubManagement.Application.HubResidents.Services
             return null;
         }
 
+        public static string ResolveAction(ConsentLog? previous, bool coreServiceAccepted)
+        {
+            if (!coreServiceAccepted)
+                return ConsentLog.ActionWithdraw;
+            if (previous is null || !previous.CoreServiceAccepted)
+                return ConsentLog.ActionAccept;
+            return ConsentLog.ActionUpdate;
+        }
+
         public static ConsentLog CreateLog(
             Guid residentId,
             Guid userId,
             Guid societyId,
             ResidentConsentAcceptanceDto consent,
-            DateTime acceptedAtUtc)
+            DateTime acceptedAtUtc,
+            string action = ConsentLog.ActionAccept)
         {
             ArgumentNullException.ThrowIfNull(consent);
             return ConsentLog.Create(
@@ -89,16 +108,17 @@ namespace HubManagement.Application.HubResidents.Services
                 consent.PolicyVersion,
                 consent.CoreService,
                 consent.Marketing,
-                consent.Analytics);
+                consent.Analytics,
+                action);
         }
 
-        public async Task<ConsentLog?> GetLatestCoreAcceptanceAsync(
+        public async Task<ConsentLog?> GetLatestLogAsync(
             Guid residentId,
             CancellationToken cancellationToken)
         {
             var logs = await _consentLogs
                 .ListAsync(
-                    log => log.ResidentId == residentId && log.CoreServiceAccepted,
+                    log => log.ResidentId == residentId,
                     noTracking: true,
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -107,5 +127,16 @@ namespace HubManagement.Application.HubResidents.Services
                 .OrderByDescending(log => log.AcceptedAtUtc)
                 .FirstOrDefault();
         }
+
+        public Task<ConsentLog?> GetLatestCoreAcceptanceAsync(
+            Guid residentId,
+            CancellationToken cancellationToken) =>
+            GetLatestLogAsync(residentId, cancellationToken);
+
+        private bool IsActiveCoreConsent(ConsentLog? latest) =>
+            latest is not null
+            && latest.CoreServiceAccepted
+            && string.Equals(latest.NoticeVersion, _options.NoticeVersion, StringComparison.Ordinal)
+            && string.Equals(latest.PolicyVersion, _options.PolicyVersion, StringComparison.Ordinal);
     }
 }

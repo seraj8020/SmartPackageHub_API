@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
     /// <summary>
     /// Lean inbox / slot list payload for the resident app.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ResidentPackageDto
     {
         public Guid Id { get; set; }

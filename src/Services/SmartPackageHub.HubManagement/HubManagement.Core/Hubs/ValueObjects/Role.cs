@@ -1,4 +1,4 @@
-﻿using HubManagement.Core.Hubs.Models;
+using HubManagement.Core.Hubs.Models;
 using SmartPackageHub.Domains.Abstractions.ValueObjects;
 
 

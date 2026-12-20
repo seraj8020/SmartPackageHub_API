@@ -1,6 +1,8 @@
-﻿
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.PackageHub.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class CreatePackageRequest
     {
         public string? TrackingNumber { get; set; }

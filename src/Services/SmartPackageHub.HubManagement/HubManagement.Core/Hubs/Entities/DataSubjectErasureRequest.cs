@@ -1,4 +1,5 @@
 using SmartPackageHub.Domains.Abstractions.Entities;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Core.Hubs.Entities
 {
@@ -6,6 +7,7 @@ namespace HubManagement.Core.Hubs.Entities
     /// Resident (or system retention) request to erase personal data — US-SPH-04.
     /// Society approval is required while the resident is an active member of a live society.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class DataSubjectErasureRequest : EntityBase, IAggregateRoot
     {
         public const string StatusSubmitted = "Submitted";

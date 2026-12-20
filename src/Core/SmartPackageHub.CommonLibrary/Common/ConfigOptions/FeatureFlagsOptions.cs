@@ -1,9 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.ConfigOptions
 {
     /// <summary>
     /// Toggle product features from appsettings without a redeploy of UI logic.
     /// Add new boolean properties here and mirror them under "FeatureFlags" in appsettings.json.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class FeatureFlagsOptions
     {
         public const string SectionName = "FeatureFlags";

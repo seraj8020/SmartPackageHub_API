@@ -1,7 +1,9 @@
 using System.Text.Json.Serialization;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.Support.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class CreateSupportRequestDto
     {
         [JsonPropertyName("residentId")]

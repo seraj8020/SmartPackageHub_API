@@ -1,7 +1,9 @@
 using System.Text.Json.Serialization;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.Messages.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class Fast2SmsWebhookPayload
     {
         [JsonPropertyName("request_id")]

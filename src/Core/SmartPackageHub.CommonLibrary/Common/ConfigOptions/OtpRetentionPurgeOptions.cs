@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.ConfigOptions
 {
     /// <summary>
     /// Scheduled pickup OTP purge (ENG-DPDP-03 OTP clock). Login OTPs stay in short-lived cache only.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class OtpRetentionPurgeOptions
     {
         public const string SectionName = "OtpRetentionPurge";

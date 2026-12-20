@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Societies.DTOs
 {
     /// <summary>
     /// Lean list payload for staff Receive / Handover / Deliver screens.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class SocietyPackageDto
     {
         public Guid Id { get; set; }

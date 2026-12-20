@@ -1,9 +1,11 @@
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
 {
+    [ExcludeFromCodeCoverage]
     internal sealed class ConsentLogEntityConfiguration : IEntityTypeConfiguration<ConsentLog>
     {
         public void Configure(EntityTypeBuilder<ConsentLog> builder)
@@ -18,6 +20,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.Channel).IsRequired().HasMaxLength(20);
             builder.Property(e => e.NoticeVersion).IsRequired().HasMaxLength(40);
             builder.Property(e => e.PolicyVersion).IsRequired().HasMaxLength(40);
+            builder.Property(e => e.Action).IsRequired().HasMaxLength(20);
             builder.Property(e => e.CoreServiceAccepted).IsRequired();
             builder.Property(e => e.MarketingAccepted).IsRequired();
             builder.Property(e => e.AnalyticsAccepted).IsRequired();

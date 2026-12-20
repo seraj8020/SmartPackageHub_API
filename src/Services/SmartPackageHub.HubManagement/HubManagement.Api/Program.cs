@@ -30,6 +30,7 @@ builder.Configuration.AddJsonFile(
     $"appsettings.{builder.Environment.EnvironmentName}.Secrets.json",
     optional: true,
     reloadOnChange: true);
+global::SmartPackageHub.HubManagement.Api.IntegrationTestHostConfiguration.Apply(builder.Configuration);
 
 var services = builder.Services;
 // Add services to the container.
@@ -207,6 +208,7 @@ app.UseCors(options =>
 app.UseRouting();
 app.UseRateLimiter();
 app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.SocietyAccessBlockMiddleware>();
+app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.ResidentConsentBlockMiddleware>();
 app.UseAuthorization();
 app.MapHealthChecks("healthz");
 app.MapHealthChecks("liveness", new HealthCheckOptions
@@ -215,3 +217,13 @@ app.MapHealthChecks("liveness", new HealthCheckOptions
 });
 app.MapControllers();
 await app.RunAsync().ConfigureAwait(false);
+
+/// <summary>Exposes the implicit Program class to WebApplicationFactory integration tests.</summary>
+public partial class Program
+{
+    /// <summary>Keeps the generated entry-point type from being constructed outside the host.</summary>
+    protected Program()
+    {
+    }
+}
+

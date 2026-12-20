@@ -1,3 +1,4 @@
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.DTOs;
 using SmartPackageHub.Common.Services.Messaging;
 using SmartPackageHub.Common.Services.Messaging.Abstractions;
@@ -28,6 +29,7 @@ namespace HubManagement.Application.HubResidents.Commands
         private readonly IOtpSmsDispatcher _otpSmsDispatcher;
         private readonly ISmsPumpingGuard _smsPumpingGuard;
         private readonly ILogger<RequestResidentOtpCommandHandler> _logger;
+        private readonly SensitiveAuditWriter _audit;
 
         public RequestResidentOtpCommandHandler(
             IRepository<Resident> residents,
@@ -36,6 +38,7 @@ namespace HubManagement.Application.HubResidents.Commands
             IOtpSmsDispatcher otpSmsDispatcher,
             ISmsPumpingGuard smsPumpingGuard,
             ILogger<RequestResidentOtpCommandHandler> logger,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _residents = residents;
@@ -44,6 +47,7 @@ namespace HubManagement.Application.HubResidents.Commands
             _otpSmsDispatcher = otpSmsDispatcher;
             _smsPumpingGuard = smsPumpingGuard;
             _logger = logger;
+            _audit = audit;
         }
 
         /// <summary>
@@ -92,6 +96,14 @@ namespace HubManagement.Application.HubResidents.Commands
             var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
             var otp = OtpLog.Generate(resident.SocietyId, resident.Id, pendingPackage.Id, code, OtpLifetime, "Pickup");
             _otpLogs.Insert(otp);
+            var regenerated = priorOtps.Count > 0;
+            _audit.Stage(
+                resident.SocietyId,
+                resident.UserId,
+                nameof(Package),
+                pendingPackage.Id,
+                regenerated ? SensitiveAuditActions.PickupOtpRegenerated : SensitiveAuditActions.PickupOtpGenerated,
+                new { purpose = "Pickup", regenerated, source = "resident" });
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
             LogResidentPickUpOtp(_logger, resident.Id, null);
 

@@ -1,4 +1,4 @@
-﻿using SmartPackageHub.Domains.Abstractions.DomainEvents;
+using SmartPackageHub.Domains.Abstractions.DomainEvents;
 
 namespace SmartPackageHub.Domains.Abstractions.Entities
 {

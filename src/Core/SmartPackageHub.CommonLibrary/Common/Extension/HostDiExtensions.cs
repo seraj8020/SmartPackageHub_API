@@ -1,4 +1,4 @@
-﻿using SmartPackageHub.Common.Cache;
+using SmartPackageHub.Common.Cache;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

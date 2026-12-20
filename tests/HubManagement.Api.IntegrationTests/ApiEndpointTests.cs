@@ -1,0 +1,61 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SmartPackageHub.HubManagement.Infrastructure;
+
+namespace HubManagement.Api.IntegrationTests;
+
+public sealed class ApiEndpointTests : IClassFixture<ApiFactory>
+{
+    private readonly ApiFactory _factory;
+    private readonly HttpClient _client;
+
+    public ApiEndpointTests(ApiFactory factory)
+    {
+        _factory = factory;
+        _client = factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task Healthz_ReturnsSuccess()
+    {
+        var response = await _client.GetAsync("/healthz");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public void Host_UsesIsolatedDatabase()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HubDbContext>();
+        var connection = db.Database.GetConnectionString() ?? string.Empty;
+
+        Assert.Contains("sph_api_it", connection, StringComparison.Ordinal);
+        Assert.DoesNotContain("PackageHubRevamp", connection, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("139.59.77.243", connection, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Liveness_ReturnsSuccess()
+    {
+        var response = await _client.GetAsync("/liveness");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConsentNotice_ReturnsCurrentVersions()
+    {
+        var response = await _client.GetAsync("/api/v2/consent/notice");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        await using var stream = await response.Content.ReadAsStreamAsync();
+        using var document = await JsonDocument.ParseAsync(stream);
+        var root = document.RootElement;
+        var notice = root.TryGetProperty("noticeVersion", out var camel)
+            ? camel.GetString()
+            : root.GetProperty("NoticeVersion").GetString();
+
+        Assert.False(string.IsNullOrWhiteSpace(notice));
+    }
+}

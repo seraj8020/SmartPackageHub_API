@@ -153,7 +153,8 @@ Deep dives:
 | [ ] | Notice version | `ConsentNotice:NoticeVersion` | Matches live notice (bump on copy change) |
 | [ ] | Policy version | `ConsentNotice:PolicyVersion` | Matches Privacy Policy |
 | [ ] | Policy URL | `ConsentNotice:PrivacyPolicyUrl` | `https://smartpackagehub.com/privacy-policy.html` |
-| [ ] | Data-rights SLA days | `DataRights:SlaDays` | `30` (US-SPH-10 clock; pauses on erase approval wait) |
+| [ ] | Data-rights SLA days | `DataRights:SlaDays` | `30` calendar days to fulfil; pauses on erase approval wait |
+| [ ] | Data-rights acknowledgement | `DataRights:AcknowledgeBusinessDays` | `2` business days to acknowledge Access, Correction, or Erasure |
 | [ ] | Support email | `ResidentSupport:SupportEmail` | Live support inbox |
 | [ ] | Support phone | `ResidentSupport:SupportPhone` | Optional |
 

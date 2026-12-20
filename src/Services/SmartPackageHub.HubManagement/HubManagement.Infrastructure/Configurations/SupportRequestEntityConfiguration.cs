@@ -1,9 +1,11 @@
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
 {
+    [ExcludeFromCodeCoverage]
     internal sealed class SupportRequestEntityConfiguration : IEntityTypeConfiguration<SupportRequest>
     {
         public void Configure(EntityTypeBuilder<SupportRequest> builder)
@@ -25,6 +27,13 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.Status).IsRequired().HasMaxLength(40);
             builder.Property(e => e.SupportEmail).IsRequired().HasMaxLength(150);
             builder.Property(e => e.RequestedAtUtc).IsRequired();
+            builder.Property(e => e.Priority).IsRequired().HasMaxLength(8);
+            builder.Property(e => e.SlaKind).IsRequired().HasMaxLength(16);
+            builder.Property(e => e.FirstResponseDueAtUtc);
+            builder.Property(e => e.ResolutionDueAtUtc);
+            builder.Property(e => e.FirstRespondedAtUtc);
+            builder.Property(e => e.ResolvedAtUtc);
+            builder.Property(e => e.LinkedRightsRequestId);
 
             builder.HasIndex(e => e.ReferenceCode)
                 .IsUnique()

@@ -392,7 +392,10 @@ namespace HubManagement.Application.Retention.Services
 
             if (actorUserId == Guid.Empty)
             {
-                actorUserId = _users.GetAll(noTracking: true).Select(u => u.Id).FirstOrDefault();
+                actorUserId = _users.GetAll(noTracking: true)
+                    .OrderBy(u => u.Id)
+                    .Select(u => u.Id)
+                    .FirstOrDefault();
             }
 
             if (actorUserId == Guid.Empty)
@@ -402,7 +405,10 @@ namespace HubManagement.Application.Retention.Services
             }
 
             var societyId = fallbackSocietyId
-                ?? _societies.GetAll(noTracking: true).Select(s => s.Id).FirstOrDefault();
+                ?? _societies.GetAll(noTracking: true)
+                    .OrderBy(s => s.Id)
+                    .Select(s => s.Id)
+                    .FirstOrDefault();
             if (societyId == Guid.Empty)
             {
                 LogAuditSkippedNoSociety(_logger, null);

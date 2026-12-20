@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
 using MediatR;
@@ -12,18 +13,24 @@ namespace HubManagement.Application.HubResidents.Commands
     {
         private readonly IRepository<DataSubjectRightsRequest> _rights;
         private readonly IRepository<Resident> _residents;
+        private readonly IRepository<Society> _societies;
         private readonly IRepository<User> _users;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly SensitiveAuditWriter _audit;
 
         public CompleteDataRightsRequestCommandHandler(
             IRepository<DataSubjectRightsRequest> rights,
             IRepository<Resident> residents,
+            IRepository<Society> societies,
             IRepository<User> users,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork)
         {
             _rights = rights;
             _residents = residents;
+            _societies = societies;
             _users = users;
+            _audit = audit;
             _unitOfWork = unitOfWork;
         }
 
@@ -61,14 +68,34 @@ namespace HubManagement.Application.HubResidents.Commands
                     return applied;
             }
 
+            if (string.Equals(rights.RequestType, DataSubjectRightsRequest.TypeAccess, StringComparison.Ordinal))
+            {
+                var society = await _societies.GetByIdAsync(rights.SocietyId).ConfigureAwait(false);
+                rights.SetAccessExport(ResidentAccessExportBuilder.Build(resident, society, rights));
+            }
+
             rights.AppendAdminNote(request.Note);
-            rights.MarkDone(request.ActorUserId, request.Note ?? "Completed by admin.");
+            rights.MarkDone(
+                request.ActorUserId,
+                request.Note ?? "Completed by admin.",
+                outcome: string.Equals(rights.RequestType, DataSubjectRightsRequest.TypeAccess, StringComparison.Ordinal)
+                    ? DataSubjectRightsRequest.OutcomeExportDelivered
+                    : DataSubjectRightsRequest.OutcomeCorrected);
+            _audit.Stage(
+                rights.SocietyId,
+                request.ActorUserId,
+                nameof(DataSubjectRightsRequest),
+                rights.Id,
+                SensitiveAuditActions.RightsRequestCompleted,
+                new { rights.RequestType, rights.Status, outcome = rights.Outcome });
             await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             return new DataRightsCommandResult(
                 true,
                 "Request marked Done.",
-                DataRightsRequestMapper.ToDto(rights, resident));
+                DataRightsRequestMapper.ToDto(
+                    rights,
+                    new DataRightsMapContext { Resident = resident }));
         }
 
         private async Task<DataRightsCommandResult> ApplyCorrectionAsync(

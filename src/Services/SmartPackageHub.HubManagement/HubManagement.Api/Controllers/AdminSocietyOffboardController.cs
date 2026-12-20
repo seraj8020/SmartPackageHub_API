@@ -1,4 +1,5 @@
-using System.Text;
+using HubManagement.Application.Analytics.DTOs;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.Auth.Services;
 using HubManagement.Application.Societies.DTOs;
 using HubManagement.Application.Societies.Services;
@@ -12,13 +13,16 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
     public sealed class AdminSocietyOffboardController : ControllerBase
     {
         private readonly SocietyOffboardService _offboard;
+        private readonly ResidentDataExportService _exports;
         private readonly PlatformAdminSessionStore _sessions;
 
         public AdminSocietyOffboardController(
             SocietyOffboardService offboard,
+            ResidentDataExportService exports,
             PlatformAdminSessionStore sessions)
         {
             _offboard = offboard;
+            _exports = exports;
             _sessions = sessions;
         }
 
@@ -51,20 +55,25 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost("export")]
         [MapToApiVersion(ApiVersions.V2)]
-        public async Task<ActionResult> Export(Guid societyId, CancellationToken cancellationToken)
+        [ProducesResponseType(typeof(ResidentDataExportLinkDto), StatusCodes.Status200OK)]
+        public async Task<ActionResult> Export(
+            Guid societyId,
+            [FromBody] ConfirmResidentDataExportRequest? body,
+            CancellationToken cancellationToken)
         {
             if (!TryGetPlatformAdmin(out var session, out var error))
                 return error!;
+            if (body is null || !body.Confirmed)
+                return BadRequest(new { Message = "Confirm the personal-data download before exporting." });
 
-            var result = await _offboard.ExportAsync(societyId, session!.UserId, cancellationToken)
+            var result = await _exports.IssueOffboardAsync(session!, societyId, cancellationToken)
                 .ConfigureAwait(false);
             if (!result.Found)
                 return NotFound(new { Message = result.Message });
-            if (!result.Succeeded || result.Json is null)
+            if (!result.Succeeded || result.Link is null)
                 return BadRequest(new { Message = result.Message });
 
-            var bytes = Encoding.UTF8.GetBytes(result.Json);
-            return File(bytes, "application/json", result.FileName);
+            return Ok(result.Link);
         }
 
         [HttpPost("cool-off")]

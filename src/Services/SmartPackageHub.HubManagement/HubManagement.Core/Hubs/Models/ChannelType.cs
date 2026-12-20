@@ -1,4 +1,4 @@
-﻿namespace HubManagement.Core.Hubs.Models
+namespace HubManagement.Core.Hubs.Models
 {
     public enum ChannelType
     {

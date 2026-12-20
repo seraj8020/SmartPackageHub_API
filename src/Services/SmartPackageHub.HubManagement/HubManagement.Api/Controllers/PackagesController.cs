@@ -80,7 +80,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 return auth.Error!;
 
             var result = await _mediator.Send(
-                new GeneratePackagePickupOtpCommand(packageId, auth.Session!.SocietyIds),
+                new GeneratePackagePickupOtpCommand(packageId, auth.Session!.SocietyIds, auth.Session.UserId),
                 cancellationToken).ConfigureAwait(false);
             if (!result.Found)
                 return NotFound(new { Message = result.Message });
@@ -116,7 +116,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 return auth.Error!;
 
             var result = await _mediator.Send(
-                new DeliverPackageCommand(packageId, request, auth.Session!.SocietyIds),
+                new DeliverPackageCommand(packageId, request, auth.Session!.SocietyIds, auth.Session.UserId),
                 HttpContext.RequestAborted).ConfigureAwait(false);
             if (!result.Found)
                 return NotFound(new { Message = result.Message });
@@ -182,7 +182,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 return auth.Error!;
 
             var result = await _mediator.Send(
-                    new GetPackageArrivalPhotoBytesQuery(packageId, auth.Session!.SocietyIds),
+                    new GetPackageArrivalPhotoBytesQuery(packageId, auth.Session!.SocietyIds, auth.Session.UserId),
                     cancellationToken)
                 .ConfigureAwait(false);
             if (result is null)

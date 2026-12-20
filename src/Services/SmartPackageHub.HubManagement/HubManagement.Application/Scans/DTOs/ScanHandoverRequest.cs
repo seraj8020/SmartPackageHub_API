@@ -1,5 +1,8 @@
-﻿namespace HubManagement.Application.Scans.DTOs
+using System.Diagnostics.CodeAnalysis;
+
+namespace HubManagement.Application.Scans.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class ScanHandoverRequest
     {
         public string? Code { get; set; }

@@ -1,4 +1,3 @@
-﻿
 namespace SmartPackageHub.Applications.Abstractions.Commands
 {
     public class CommandResult

@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.ConfigOptions
 {
     /// <summary>
     /// Resident in-app Support destination. Override per environment in appsettings.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ResidentSupportOptions
     {
         public const string SectionName = "ResidentSupport";

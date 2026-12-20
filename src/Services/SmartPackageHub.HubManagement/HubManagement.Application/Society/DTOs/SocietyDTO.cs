@@ -1,6 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.Societies.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public class SocietyDto
     {
         public string Name { get; set; } = null!;

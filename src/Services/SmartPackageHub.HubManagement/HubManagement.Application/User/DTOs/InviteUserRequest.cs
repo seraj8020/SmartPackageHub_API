@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubUsers.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class InviteUserRequest
     {
         public string Username { get; set; } = string.Empty;

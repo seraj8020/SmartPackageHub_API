@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.Common.Services.Messaging.Models
 {
@@ -8,6 +9,7 @@ namespace SmartPackageHub.Common.Services.Messaging.Models
     /// <param name="Channel"></param>
     /// <param name="IdempotencyKey"></param>
     /// <param name="EnqueuedAtUtc"></param>
+    [ExcludeFromCodeCoverage]
     public sealed record OutboundMessageWorkItem(
         Guid NotificationId,
         string Channel,

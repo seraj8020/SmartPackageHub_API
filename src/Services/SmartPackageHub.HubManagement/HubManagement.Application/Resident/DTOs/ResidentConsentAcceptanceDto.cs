@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
     /// <summary>
     /// Client-submitted consent acceptance (register / login / re-prompt).
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ResidentConsentAcceptanceDto
     {
         public bool CoreService { get; init; }

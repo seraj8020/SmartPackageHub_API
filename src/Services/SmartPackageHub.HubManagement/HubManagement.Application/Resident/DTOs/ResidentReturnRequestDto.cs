@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
     /// <summary>
     /// "Your return request" section — independent of hub intake damage.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ResidentReturnRequestDto
     {
         public Guid Id { get; set; }

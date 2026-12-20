@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Application.PackageHub.DTOs;
 using HubManagement.Application.PackageHub.Services;
@@ -32,6 +33,7 @@ namespace HubManagement.Application.PackageHub.Commands
         private readonly IRepository<AuthorizedCollector> _collectors;
         private readonly IOtpSmsDispatcher _otpSmsDispatcher;
         private readonly ILogger<GeneratePackagePickupOtpCommandHandler> _logger;
+        private readonly SensitiveAuditWriter _audit;
 
         public GeneratePackagePickupOtpCommandHandler(
             IRepository<Package> packages,
@@ -41,6 +43,7 @@ namespace HubManagement.Application.PackageHub.Commands
             IRepository<AuthorizedCollector> collectors,
             IOtpSmsDispatcher otpSmsDispatcher,
             ILogger<GeneratePackagePickupOtpCommandHandler> logger,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _packages = packages;
@@ -50,6 +53,7 @@ namespace HubManagement.Application.PackageHub.Commands
             _collectors = collectors;
             _otpSmsDispatcher = otpSmsDispatcher;
             _logger = logger;
+            _audit = audit;
         }
 
         public override async Task<GeneratePackagePickupOtpResult> Handle(
@@ -117,6 +121,14 @@ namespace HubManagement.Application.PackageHub.Commands
                 .ToString("D6", CultureInfo.InvariantCulture);
             _otpLogs.Insert(OtpLog.Generate(
                 package.SocietyId, resident.Id, package.Id, code, PickupOtpLifetime, "Pickup"));
+            var regenerated = priorOtps.Count > 0;
+            _audit.Stage(
+                package.SocietyId,
+                request.StaffUserId,
+                nameof(Package),
+                package.Id,
+                regenerated ? SensitiveAuditActions.PickupOtpRegenerated : SensitiveAuditActions.PickupOtpGenerated,
+                new { purpose = "Pickup", regenerated, residentId = resident.Id });
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             var phone = resident.PhoneNumber ?? string.Empty;

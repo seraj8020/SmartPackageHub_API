@@ -147,6 +147,7 @@ namespace HubManagement.Application.Retention.Services
                 .FetchMulti(
                     log => eligiblePackageIds.Contains(log.PackageId) && log.Purpose == "Pickup",
                     noTracking: true)
+                .OrderBy(log => log.Id)
                 .Take(remaining)
                 .Select(log => log.Id)
                 .ToList();
@@ -191,9 +192,17 @@ namespace HubManagement.Application.Retention.Services
                     .Select(u => u.Id)
                     .FirstOrDefault();
             if (actorUserId == Guid.Empty)
-                actorUserId = _users.GetAll(noTracking: true).Select(u => u.Id).FirstOrDefault();
+            {
+                actorUserId = _users.GetAll(noTracking: true)
+                    .OrderBy(u => u.Id)
+                    .Select(u => u.Id)
+                    .FirstOrDefault();
+            }
 
-            var societyId = _societies.GetAll(noTracking: true).Select(s => s.Id).FirstOrDefault();
+            var societyId = _societies.GetAll(noTracking: true)
+                .OrderBy(s => s.Id)
+                .Select(s => s.Id)
+                .FirstOrDefault();
             if (actorUserId == Guid.Empty || societyId == Guid.Empty)
                 return;
 

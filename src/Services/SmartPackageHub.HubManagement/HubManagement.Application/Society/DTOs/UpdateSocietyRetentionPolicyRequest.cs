@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Societies.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class UpdateSocietyRetentionPolicyRequest
     {
         /// <summary>12–24 months (society/DPA override; platform default is 24).</summary>

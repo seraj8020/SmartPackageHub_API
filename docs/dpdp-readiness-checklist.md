@@ -25,7 +25,7 @@
 | R1 | Written **processor / DPA** with each society (purpose, security, breach notice, retention, subprocessors, audit assist) | ❌ Not done | Legal + Ops | Blocker for multi-society production |
 | R2 | Product copy + contracts state society is fiduciary, SPH is processor (unless joint purposes) | ⚠️ Partial | Legal + Product | Privacy Policy currently “we operate” — refine |
 | R3 | Subprocessor list (cloud DB, object storage, SMS/WhatsApp, push, analytics) maintained & disclosed | ⚠️ Partial | Eng + Legal | See [subprocessors.md](./subprocessors.md) (Fast2SMS + WhatsApp fallback documented); still link from DPA / Privacy Policy |
-| R4 | Society onboarding pack: notice template for residents, staff AUP, collector rules | ❌ Not done | Ops + Legal | |
+| R4 | Society onboarding pack: notice template for residents, staff AUP, collector rules | ⚠️ Partial | Ops + Legal | Support SLA targets for onboarding: `docs/support-sla-onboarding.md` |
 
 ---
 
@@ -137,8 +137,8 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 | T1 | Publish retention schedule in policy + DPA | ✅ Partial | Legal + Product | Delivered pkgs 12–24 mo (default 24) stated in privacy policy + consent; DPA still to confirm |
 | T2 | Implement scheduled purge jobs (OTP, photos, delivered pkgs) | ✅ Partial | Eng | Delivered-package + OTP RetentionPurge workers + AuditLog + OpsJobAlerts; photo-only clock still open |
 | T3 | Society “offboard” / wipe request runbook | ✅ Eng | Ops + Eng | See `society-offboard-runbook.md`; cool-off 30–90 days (default 60) |
-| T4 | In-app or ticketed **rights request** (access / correct / erase / withdraw) with SLA | ✅ Eng | Unified `DataSubjectRightsRequests` (Open→InProgress→Done/Rejected) + access JSON pack + admin queue/SLA; erase still uses US-SPH-04 approval. See `dpa-erasure-approval-decision.md` |
-| T5 | Exportable resident data pack (machine-readable) | ❌ Not done | Eng | Rights assist |
+| T4 | In-app or ticketed **rights request** (access / correct / erase / withdraw) with SLA | ✅ Eng | Unified `DataSubjectRightsRequests` records received / acknowledged / due / completed. Default acknowledge 2 business days, fulfil 30 calendar days, pause while erase waits on society approval. Admin dashboard highlights overdue. Completion stores export delivered / corrected / erased / rejected with reason. See `dpa-erasure-approval-decision.md` |
+| T5 | Exportable resident data pack (machine-readable) | ✅ Partial | Eng | Completing an Access request attaches a JSON pack of resident identity and society |
 | T6 | Correct flat/phone via resident or admin without support-only path | ⚠️ Partial | Product | Admin can edit; self-serve limited |
 
 ---
@@ -177,8 +177,8 @@ Use these as GitHub / Linear issues; link PR IDs when done.
 3. **ENG-DPDP-03** — Retention config + purge job for OTPs, photos (GCS), delivered packages — **delivered packages + pickup OTP purge shipped** (7-day post-delivery grace, unused expired, ops alerts); photo-only schedule still open  
 
  
-4. **ENG-DPDP-04** — Resident rights request API + admin queue (access / correct / erase / withdraw) — **shipped** (`DataSubjectRightsRequests`, access pack, Mobile + Admin queue, SLA clock)  
-5. **ENG-DPDP-05** — Audit events: photo access, OTP regenerate, collector authorize/revoke  
+4. **ENG-DPDP-04** — Resident rights request API + admin queue (access / correct / erase / withdraw) — **shipped** (`DataSubjectRightsRequests`, acknowledgement + fulfilment clocks, access pack, Mobile + Admin queue, overdue dashboard)  
+5. **ENG-DPDP-05** — Audit events: photo access, OTP regenerate, collector authorize/revoke — **shipped** (sensitive `AuditLogs` for photo capture/view/signed URL, pickup OTP generate/regenerate without the code, POD/delivery, collector add/revoke, consent accept/withdraw, rights status, resident access export and society export; admin Audit trail search)  
 6. **ENG-DPDP-06** — Authorized-collector disclosure copy + optional collector age confirmation  
 7. **ENG-DPDP-07** — Subprocessor & region appendix page linked from Privacy Policy  
 8. **ENG-DPDP-08** — Society offboard / data export + delete admin action — **shipped** (export, cool-off soft-block, confirmed wipe, audit)  

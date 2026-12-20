@@ -6,9 +6,11 @@ using MediatR;
 using MediatR.NotificationPublishers;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Reflection;
+using System.Diagnostics.CodeAnalysis;
 
 namespace BankingApp.AccountManagement.Infrastructure.AutofacModules
 {
+    [ExcludeFromCodeCoverage]
     public sealed class ApplicationModule : Autofac.Module
     {
         protected override void Load(ContainerBuilder builder)
@@ -43,11 +45,31 @@ namespace BankingApp.AccountManagement.Infrastructure.AutofacModules
                 .AsSelf()
                 .InstancePerLifetimeScope();
 
+            builder.RegisterType<HubManagement.Application.Support.Services.SupportTicketSlaService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
+            builder.RegisterType<HubManagement.Application.Support.Services.AdminSupportQueueService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
             builder.RegisterType<HubManagement.Application.Societies.Services.SocietiesListCache>()
                 .AsSelf()
                 .SingleInstance();
 
             builder.RegisterType<HubManagement.Application.Societies.Services.SocietyOffboardService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
+            builder.RegisterType<HubManagement.Application.Analytics.Services.SensitiveAuditWriter>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
+            builder.RegisterType<HubManagement.Application.Analytics.Services.ResidentDataExportTicketStore>()
+                .AsSelf()
+                .SingleInstance();
+
+            builder.RegisterType<HubManagement.Application.Analytics.Services.ResidentDataExportService>()
                 .AsSelf()
                 .InstancePerLifetimeScope();
 

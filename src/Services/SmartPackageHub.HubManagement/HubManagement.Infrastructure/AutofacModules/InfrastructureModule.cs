@@ -2,9 +2,11 @@ using Autofac;
 using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 using SmartPackageHub.HubManagement.Infrastructure.Repositories;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.HubManagement.Infrastructure.AutofacModules
 {
+    [ExcludeFromCodeCoverage]
     public sealed class InfrastructureModule : Module
     {
         protected override void Load(ContainerBuilder builder)

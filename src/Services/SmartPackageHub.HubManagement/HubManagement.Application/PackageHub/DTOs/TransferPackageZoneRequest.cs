@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.PackageHub.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class TransferPackageZoneRequest
     {
         /// <summary>Destination zone label, e.g. "Tower B cage".</summary>

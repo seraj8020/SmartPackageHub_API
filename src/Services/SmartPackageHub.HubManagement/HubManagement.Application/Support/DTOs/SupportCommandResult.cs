@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Support.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class SupportCommandResult
     {
         public bool Succeeded { get; init; }

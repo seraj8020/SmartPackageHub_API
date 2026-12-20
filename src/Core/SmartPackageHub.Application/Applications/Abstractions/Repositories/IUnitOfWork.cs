@@ -1,4 +1,3 @@
-﻿
 namespace SmartPackageHub.Applications.Abstractions.Repositories
 {
     public interface IUnitOfWork : IDisposable

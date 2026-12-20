@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
 using MediatR;
@@ -14,16 +15,19 @@ namespace HubManagement.Application.HubResidents.Commands
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<User> _users;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly SensitiveAuditWriter _audit;
 
         public ApplyMyCorrectionCommandHandler(
             IRepository<DataSubjectRightsRequest> rights,
             IRepository<Resident> residents,
             IRepository<User> users,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork)
         {
             _rights = rights;
             _residents = residents;
             _users = users;
+            _audit = audit;
             _unitOfWork = unitOfWork;
         }
 
@@ -60,7 +64,17 @@ namespace HubManagement.Application.HubResidents.Commands
                 user.SetPhoneNumber(fields.Phone!);
             }
 
-            rights.MarkDone(resident.UserId, "Correction applied by resident.");
+            rights.MarkDone(
+                resident.UserId,
+                "Correction applied by resident.",
+                outcome: DataSubjectRightsRequest.OutcomeCorrected);
+            _audit.Stage(
+                rights.SocietyId,
+                resident.UserId,
+                nameof(DataSubjectRightsRequest),
+                rights.Id,
+                SensitiveAuditActions.RightsRequestCompleted,
+                new { rights.RequestType, rights.Status, outcome = rights.Outcome });
             await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             return new DataRightsCommandResult(

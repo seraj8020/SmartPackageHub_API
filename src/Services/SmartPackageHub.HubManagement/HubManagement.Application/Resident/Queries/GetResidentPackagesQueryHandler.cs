@@ -146,6 +146,12 @@ namespace HubManagement.Application.HubResidents.Queries
                         shelvesById.TryGetValue(p.ShelfId.Value, out shelf);
                     collectorsByPackage.TryGetValue(p.Id, out var collector);
 
+                    var isShelvedOrWaiting = p.Status == PackageStatus.Shelved || p.Status == PackageStatus.Received;
+                    var heldSpan = now - p.RecievedAt;
+                    var heldHours = (int)Math.Max(0, heldSpan.TotalHours);
+                    var isOverdue = isShelvedOrWaiting && heldHours >= 24;
+                    var overdueDays = isOverdue ? (int)Math.Max(1, Math.Floor(heldSpan.TotalDays)) : 0;
+
                     return new ResidentPackageDto
                     {
                         Id = p.Id,
@@ -182,6 +188,9 @@ namespace HubManagement.Application.HubResidents.Queries
                         ShelfAisle = shelf?.Location?.Aisle,
                         ShelfTier = shelf?.Location is null ? null : shelf.Location.Tier,
                         IsColdStorage = shelf?.IsColdStorage == true || p.IsColdStorage,
+                        IsOverdue = isOverdue,
+                        HeldHours = heldHours,
+                        OverdueDays = overdueDays,
                     };
                 }).ToList();
         }

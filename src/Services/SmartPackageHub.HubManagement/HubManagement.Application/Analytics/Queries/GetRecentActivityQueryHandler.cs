@@ -149,12 +149,6 @@ namespace HubManagement.Application.Analytics.Queries
             DateTime? fromUtc,
             DateTime? toExclusiveUtc)
         {
-            var packagesWithHops = _custodyHops.GetAll()
-                .Where(h => !societyFilter || h.SocietyId == societyId!.Value)
-                .Select(h => h.PackageId)
-                .Distinct()
-                .ToHashSet();
-
             var packages = _packages.GetAll()
                 .Where(p => !societyFilter || p.SocietyId == societyId!.Value)
                 .Where(p => fromUtc == null || p.RecievedAt >= fromUtc.Value)
@@ -174,6 +168,36 @@ namespace HubManagement.Application.Analytics.Queries
                 : _shelves.GetAll()
                     .Where(s => shelfIds.Contains(s.Id))
                     .ToDictionary(s => s.Id);
+
+            var deliveries = _deliveries.GetAll()
+                .Where(d => (!societyFilter || d.SocietyId == societyId!.Value) &&
+                    d.Status.Value == "Completed")
+                .Where(d => fromUtc == null || d.DeliveredAt >= fromUtc.Value)
+                .Where(d => toExclusiveUtc == null || d.DeliveredAt < toExclusiveUtc.Value)
+                .OrderByDescending(d => d.DeliveredAt)
+                .ThenByDescending(d => d.Id)
+                .Take(take)
+                .ToList();
+
+            var deliveryPackageIds = deliveries.Select(d => d.PackageId).Distinct().ToList();
+            var deliveryPackages = deliveryPackageIds.Count == 0
+                ? new Dictionary<Guid, Package>()
+                : _packages.GetAll()
+                    .Where(p => deliveryPackageIds.Contains(p.Id))
+                    .ToDictionary(p => p.Id);
+
+            // Only check hops for the packages already selected for this feed.
+            var candidatePackageIds = packages.Select(p => p.Id)
+                .Concat(deliveryPackageIds)
+                .Distinct()
+                .ToList();
+            var packagesWithHops = candidatePackageIds.Count == 0
+                ? new HashSet<Guid>()
+                : _custodyHops.GetAll()
+                    .Where(h => candidatePackageIds.Contains(h.PackageId))
+                    .Select(h => h.PackageId)
+                    .Distinct()
+                    .ToHashSet();
 
             foreach (var package in packages)
             {
@@ -222,23 +246,6 @@ namespace HubManagement.Application.Analytics.Queries
                         package.PkgNumber));
                 }
             }
-
-            var deliveries = _deliveries.GetAll()
-                .Where(d => (!societyFilter || d.SocietyId == societyId!.Value) &&
-                    d.Status.Value == "Completed")
-                .Where(d => fromUtc == null || d.DeliveredAt >= fromUtc.Value)
-                .Where(d => toExclusiveUtc == null || d.DeliveredAt < toExclusiveUtc.Value)
-                .OrderByDescending(d => d.DeliveredAt)
-                .ThenByDescending(d => d.Id)
-                .Take(take)
-                .ToList();
-
-            var deliveryPackageIds = deliveries.Select(d => d.PackageId).Distinct().ToList();
-            var deliveryPackages = deliveryPackageIds.Count == 0
-                ? new Dictionary<Guid, Package>()
-                : _packages.GetAll()
-                    .Where(p => deliveryPackageIds.Contains(p.Id))
-                    .ToDictionary(p => p.Id);
 
             foreach (var delivery in deliveries)
             {

@@ -131,7 +131,7 @@ namespace HubManagement.Core.Hubs.Entities
 
         /// <summary>
         /// Soft erase: remove identifying PII, deactivate the resident, keep the row for referential integrity.
-        /// Package/photo purge is deferred (ENG-DPDP-03).
+        /// Operational package PII is purged immediately after approval; audit residue keeps ids and timestamps.
         /// </summary>
         public void ApplySoftErasure(Guid erasureRequestId)
         {

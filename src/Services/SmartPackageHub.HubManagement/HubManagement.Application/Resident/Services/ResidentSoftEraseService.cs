@@ -13,6 +13,7 @@ namespace HubManagement.Application.HubResidents.Services
         private readonly IRepository<DataSubjectErasureRequest> _requests;
         private readonly IRepository<AuditLog> _auditLogs;
         private readonly ResidentSessionStore _sessions;
+        private readonly ResidentOperationalPiiPurgeService _pii;
         private readonly IUnitOfWork _unitOfWork;
 
         public ResidentSoftEraseService(
@@ -21,6 +22,7 @@ namespace HubManagement.Application.HubResidents.Services
             IRepository<DataSubjectErasureRequest> requests,
             IRepository<AuditLog> auditLogs,
             ResidentSessionStore sessions,
+            ResidentOperationalPiiPurgeService pii,
             IUnitOfWork unitOfWork)
         {
             _residents = residents;
@@ -28,6 +30,7 @@ namespace HubManagement.Application.HubResidents.Services
             _requests = requests;
             _auditLogs = auditLogs;
             _sessions = sessions;
+            _pii = pii;
             _unitOfWork = unitOfWork;
         }
 
@@ -109,6 +112,24 @@ namespace HubManagement.Application.HubResidents.Services
                     SoftErase = true,
                 })));
 
+            await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+            var purge = await _pii.PurgeResidentAsync(resident.Id, cancellationToken).ConfigureAwait(false);
+            _auditLogs.Insert(AuditLog.Create(
+                tracked.SocietyId,
+                actorUserId == Guid.Empty ? resident.UserId : actorUserId,
+                nameof(DataSubjectErasureRequest),
+                tracked.Id,
+                "ResidentOperationalPiiPurged",
+                DateTime.UtcNow,
+                JsonSerializer.Serialize(new
+                {
+                    tracked.ResidentId,
+                    purge.PackagesAnonymised,
+                    purge.PackagesRedactedInFlight,
+                    purge.SupportTicketsScrubbed,
+                    AuditResidue = "ids-and-timestamps",
+                })));
             await _unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             // Admin approve and self-erase both force every device off this resident.

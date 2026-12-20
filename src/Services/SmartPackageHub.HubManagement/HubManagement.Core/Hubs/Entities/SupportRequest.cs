@@ -137,6 +137,16 @@ namespace HubManagement.Core.Hubs.Entities
             return new string(chars);
         }
 
+        public void ScrubForErasure()
+        {
+            Subject = "REDACTED";
+            Message = "REDACTED";
+            ResidentName = null;
+            ResidentPhone = null;
+            TowerWing = null;
+            FlatNumber = null;
+        }
+
         private static string? TrimOrNull(string? value, int max)
         {
             if (string.IsNullOrWhiteSpace(value))

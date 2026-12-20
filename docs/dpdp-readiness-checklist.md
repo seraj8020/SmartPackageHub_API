@@ -136,7 +136,7 @@ DPDP expects processing for a **lawful purpose** with **consent** and/or allowed
 |----|------|--------|-------|----------------|
 | T1 | Publish retention schedule in policy + DPA | ✅ Partial | Legal + Product | Delivered pkgs 12–24 mo (default 24) stated in privacy policy + consent; DPA still to confirm |
 | T2 | Implement scheduled purge jobs (OTP, photos, delivered pkgs) | ✅ Partial | Eng | Delivered-package + OTP RetentionPurge workers + AuditLog + OpsJobAlerts; photo-only clock still open |
-| T3 | Society “offboard” / wipe request runbook | ❌ Not done | Ops + Eng | Pilot reset path exists informally |
+| T3 | Society “offboard” / wipe request runbook | ✅ Eng | Ops + Eng | See `society-offboard-runbook.md`; cool-off 30–90 days (default 60) |
 | T4 | In-app or ticketed **rights request** (access / correct / erase / withdraw) with SLA | ✅ Eng | Unified `DataSubjectRightsRequests` (Open→InProgress→Done/Rejected) + access JSON pack + admin queue/SLA; erase still uses US-SPH-04 approval. See `dpa-erasure-approval-decision.md` |
 | T5 | Exportable resident data pack (machine-readable) | ❌ Not done | Eng | Rights assist |
 | T6 | Correct flat/phone via resident or admin without support-only path | ⚠️ Partial | Product | Admin can edit; self-serve limited |
@@ -181,7 +181,7 @@ Use these as GitHub / Linear issues; link PR IDs when done.
 5. **ENG-DPDP-05** — Audit events: photo access, OTP regenerate, collector authorize/revoke  
 6. **ENG-DPDP-06** — Authorized-collector disclosure copy + optional collector age confirmation  
 7. **ENG-DPDP-07** — Subprocessor & region appendix page linked from Privacy Policy  
-8. **ENG-DPDP-08** — Society offboard / data export + delete admin action  
+8. **ENG-DPDP-08** — Society offboard / data export + delete admin action — **shipped** (export, cool-off soft-block, confirmed wipe, audit)  
 9. **ENG-DPDP-09** — Document TRAI template IDs in ops runbook; fail closed if unregistered — **shipped** (runbook + `Fast2Sms:DltTemplates` + fail-closed `Fast2SmsClient`); ops must paste approved Message IDs into secrets  
 
 10. **ENG-DPDP-10** — Security review before first paid / multi-society production cutover  

@@ -15,7 +15,17 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.OnboardedAtUtc)
                 .HasDefaultValueSql("(now() AT TIME ZONE 'utc')");
             builder.Property(e => e.OffboardedAtUtc);
+            builder.Property(e => e.OffboardCoolOffDays).IsRequired().HasDefaultValue(60);
+            builder.Property(e => e.ExportPackId);
+            builder.Property(e => e.ExportGeneratedAtUtc);
+            builder.Property(e => e.CoolOffStartedAtUtc);
+            builder.Property(e => e.CoolOffEndsAtUtc);
+            builder.Property(e => e.CoolOffStartedByUserId);
+            builder.Property(e => e.WipedAtUtc);
+            builder.Property(e => e.WipedByUserId);
             builder.Ignore(e => e.IsLive);
+            builder.Ignore(e => e.IsAccessBlocked);
+            builder.Ignore(e => e.OffboardPhase);
             builder.Property(p => p.ContactEmail).HasMaxLength(150);
             builder.Property(p => p.Phone).HasMaxLength(50);
             builder.Property(e => e.OverdueAfterHours).IsRequired().HasDefaultValue(24);

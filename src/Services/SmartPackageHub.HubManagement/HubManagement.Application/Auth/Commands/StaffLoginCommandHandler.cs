@@ -1,7 +1,9 @@
 using HubManagement.Application.Auth.DTOs;
 using HubManagement.Application.Auth.Services;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
+using Microsoft.EntityFrameworkCore;
 using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 
@@ -13,16 +15,19 @@ namespace HubManagement.Application.Auth.Commands
         private readonly IRepository<User> _users;
         private readonly IRepository<UserSociety> _userSocieties;
         private readonly StaffSessionStore _sessions;
+        private readonly SocietyAccessService _societyAccess;
 
         public StaffLoginCommandHandler(
             IRepository<User> users,
             IRepository<UserSociety> userSocieties,
             StaffSessionStore sessions,
+            SocietyAccessService societyAccess,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _users = users;
             _userSocieties = userSocieties;
             _sessions = sessions;
+            _societyAccess = societyAccess;
         }
 
         public override Task<StaffLoginResult> Handle(
@@ -38,9 +43,9 @@ namespace HubManagement.Application.Auth.Commands
             }
 
             var username = request.Username.Trim();
-            var user = _users.GetAll().AsEnumerable()
-                .FirstOrDefault(item =>
-                    string.Equals(item.Username, username, StringComparison.OrdinalIgnoreCase));
+            var usernamePattern = EscapeLike(username);
+            var user = _users.GetAll()
+                .FirstOrDefault(item => EF.Functions.ILike(item.Username, usernamePattern));
 
             if (user is null ||
                 !string.Equals(user.Status, "Active", StringComparison.OrdinalIgnoreCase))
@@ -65,11 +70,19 @@ namespace HubManagement.Application.Auth.Commands
                     "Invalid username or password."));
             }
 
-            var societyIds = _userSocieties.GetAll().AsEnumerable()
+            var linkedSocietyIds = _userSocieties.GetAll()
                 .Where(link => link.UserId == user.Id)
                 .Select(link => link.SocietyId)
                 .Distinct()
                 .ToList();
+            var societyIds = _societyAccess.FilterLiveSocietyIds(linkedSocietyIds).ToList();
+
+            if (linkedSocietyIds.Count > 0 && societyIds.Count == 0)
+            {
+                return Task.FromResult(new StaffLoginResult(
+                    false, null, null, null, null, Array.Empty<Guid>(), null,
+                    SocietyAccessService.BlockedMessage));
+            }
 
             var token = AuthTokenFactory.CreateOpaqueToken();
             return CreateSessionResultAsync(token, user.Id, user.Username, role.ToString(), societyIds, cancellationToken);
@@ -95,5 +108,10 @@ namespace HubManagement.Application.Auth.Commands
                 societyIds.Count > 0 ? societyIds[0] : null,
                 "Signed in.");
         }
+
+        private static string EscapeLike(string value) =>
+            value.Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal);
     }
 }

@@ -79,10 +79,6 @@ if (string.IsNullOrWhiteSpace(connectionString))
 services.AddDbContextPool<HubDbContext>(opts =>
 {
     opts.UseNpgsql(connectionString);
-    if (builder.Environment.IsDevelopment())
-    {
-        opts.LogTo(Console.WriteLine, LogLevel.Information);
-    }
 });
 services.AddSingleton<IntakeNotificationChannel>();
 services.AddParcelPhotoStore(builder.Configuration);
@@ -210,6 +206,7 @@ app.UseCors(options =>
 //This is Required when we are doing ssl communication
 app.UseRouting();
 app.UseRateLimiter();
+app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.SocietyAccessBlockMiddleware>();
 app.UseAuthorization();
 app.MapHealthChecks("healthz");
 app.MapHealthChecks("liveness", new HealthCheckOptions

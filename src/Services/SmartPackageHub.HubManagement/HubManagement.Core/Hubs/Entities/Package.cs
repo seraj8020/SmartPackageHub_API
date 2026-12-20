@@ -302,6 +302,16 @@ namespace HubManagement.Core.Hubs.Entities
         /// <summary>
         /// Scrubs resident-identifying fields after retention expiry. Keeps status/dates/ids for aggregates.
         /// </summary>
+        public bool IsTerminalForErasure =>
+            Status is PackageStatus.Delivered or PackageStatus.ReturnClosed
+            || RetentionPurgedAtUtc.HasValue;
+
+        /// <summary>Hides the resident name on an in-flight parcel; tower/flat/AWB stay until handover.</summary>
+        public void RedactRecipientNameForErasure()
+        {
+            RecipientName = "REDACTED";
+        }
+
         public void AnonymiseForRetention(DateTime purgedAtUtc)
         {
             if (RetentionPurgedAtUtc.HasValue)

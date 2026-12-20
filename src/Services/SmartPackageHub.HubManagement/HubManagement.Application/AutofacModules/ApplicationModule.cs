@@ -35,6 +35,22 @@ namespace BankingApp.AccountManagement.Infrastructure.AutofacModules
                 .AsSelf()
                 .InstancePerLifetimeScope();
 
+            builder.RegisterType<ResidentOperationalPiiPurgeService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
+            builder.RegisterType<HubManagement.Application.Societies.Services.SocietyAccessService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
+            builder.RegisterType<HubManagement.Application.Societies.Services.SocietiesListCache>()
+                .AsSelf()
+                .SingleInstance();
+
+            builder.RegisterType<HubManagement.Application.Societies.Services.SocietyOffboardService>()
+                .AsSelf()
+                .InstancePerLifetimeScope();
+
             builder.RegisterType<DeliveredPackageRetentionService>()
                 .AsSelf()
                 .InstancePerLifetimeScope();

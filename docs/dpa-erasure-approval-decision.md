@@ -2,7 +2,7 @@
 
 **Status:** Product default recommendation — **not production-locked**  
 **Pending:** Legal + sample RWA review before production lock  
-**Last updated:** 17 December 2026
+**Last updated:** 19 December 2026
 
 ## Roles
 - **Data fiduciary:** Housing society / RWA  
@@ -16,8 +16,15 @@
 | Society fully **offboarded** (`OffboardedAtUtc` set) | **Not required** |
 | Legally required purge after retention expiry (automated) | **Not required** (`Origin=RetentionPurge`) |
 
-## Soft erase (this delivery)
-Anonymize resident PII, deactivate account/sessions, audit. Package/photo GCS purge deferred (ENG-DPDP-03).
+## Resident erase (this delivery)
+After approval: anonymise resident/user PII, deactivate sessions, purge operational PII (packages, photos, OTPs, tickets). Keep minimal audit residue (ids, timestamps, decision). In-flight parcels keep tower/flat/AWB until handover or return close.
+
+## Society offboard (DPA schedule)
+1. Export pack first.  
+2. Platform admin confirmation starts cool-off and soft-blocks resident/staff/society-admin access.  
+3. Cool-off is **30–90 days** as set in the DPA (product default **60**).  
+4. After cool-off, platform admin confirmation wipes/anonymises society-scoped data. No automatic wipe.  
+5. Each step is audited. See [society-offboard-runbook.md](./society-offboard-runbook.md).
 
 ## Surfaces
 - Resident: Mobile app only (Privacy & data)  

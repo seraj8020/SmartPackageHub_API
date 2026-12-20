@@ -17,6 +17,15 @@ namespace HubManagement.Application.Societies.DTOs
         public DateTime? OnboardedAtUtc { get; set; }
         public int DeliveredPackageRetentionMonths { get; set; } = 24;
         public string DeliveredPackagePostRetentionAction { get; set; } = "Anonymise";
+        public DateTime? OffboardedAtUtc { get; set; }
+        public int OffboardCoolOffDays { get; set; } = 60;
+        public Guid? ExportPackId { get; set; }
+        public DateTime? ExportGeneratedAtUtc { get; set; }
+        public DateTime? CoolOffStartedAtUtc { get; set; }
+        public DateTime? CoolOffEndsAtUtc { get; set; }
+        public DateTime? WipedAtUtc { get; set; }
+        public string OffboardPhase { get; set; } = "Live";
+        public bool IsAccessBlocked { get; set; }
 
         public static SocietyDetailsDto From(Society society)
         {
@@ -42,6 +51,15 @@ namespace HubManagement.Application.Societies.DTOs
                 OnboardedAtUtc = society.OnboardedAtUtc,
                 DeliveredPackageRetentionMonths = society.DeliveredPackageRetentionMonths,
                 DeliveredPackagePostRetentionAction = society.DeliveredPackagePostRetentionAction,
+                OffboardedAtUtc = society.OffboardedAtUtc,
+                OffboardCoolOffDays = society.OffboardCoolOffDays,
+                ExportPackId = society.ExportPackId,
+                ExportGeneratedAtUtc = society.ExportGeneratedAtUtc,
+                CoolOffStartedAtUtc = society.CoolOffStartedAtUtc,
+                CoolOffEndsAtUtc = society.CoolOffEndsAtUtc,
+                WipedAtUtc = society.WipedAtUtc,
+                OffboardPhase = society.OffboardPhase,
+                IsAccessBlocked = society.IsAccessBlocked,
             };
         }
     }

@@ -1,4 +1,5 @@
 using HubManagement.Application.Societies.DTOs;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Commands;
@@ -14,11 +15,17 @@ namespace HubManagement.Application.Societies.Commands
                 new EventId(1, nameof(UpdateSocietyCommandHandler)),
                 "Updated society {SocietyId}");
         private readonly IRepository<Society> _societies;
+        private readonly SocietiesListCache _societiesCache;
         private readonly ILogger<UpdateSocietyCommandHandler> _logger;
 
-        public UpdateSocietyCommandHandler(IRepository<Society> societies, ILogger<UpdateSocietyCommandHandler> logger, IUnitOfWork unitOfWork) : base(unitOfWork)
+        public UpdateSocietyCommandHandler(
+            IRepository<Society> societies,
+            SocietiesListCache societiesCache,
+            ILogger<UpdateSocietyCommandHandler> logger,
+            IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _societies = societies;
+            _societiesCache = societiesCache;
             _logger = logger;
         }
 
@@ -61,6 +68,7 @@ namespace HubManagement.Application.Societies.Commands
             // Backfill legacy rows that were saved before OnboardedAtUtc was populated.
             society.MarkOnboarded(DateTime.UtcNow);
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            _societiesCache.Invalidate();
             LogUpdatedSociety(_logger, society.Id, null);
             return new SocietyCommandResult(true, true, "Society updated.", SocietyDetailsDto.From(society));
         }

@@ -93,7 +93,7 @@ namespace HubManagement.Workers
                 {
                     break;
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or HttpRequestException or IOException)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     LogLoopError(_logger, ex);
                     await Task.Delay(1000, stoppingToken).ConfigureAwait(false);

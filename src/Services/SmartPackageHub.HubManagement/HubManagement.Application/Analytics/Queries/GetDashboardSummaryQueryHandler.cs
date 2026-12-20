@@ -35,11 +35,9 @@ namespace HubManagement.Application.Analytics.Queries
 
             var todayUtc = AnalyticsScope.TodayUtc();
             var allSocieties = request.SocietyId is null || request.SocietyId == Guid.Empty;
-            var scopedSocietyIds = _societies.GetAll()
-                .Where(s => allSocieties || s.Id == request.SocietyId!.Value)
-                .Select(s => s.Id)
-                .ToList();
-            var activeSocieties = scopedSocietyIds.Count;
+            var last7From = todayUtc.AddDays(-6);
+            var activeSocieties = _societies.GetAll()
+                .Count(s => allSocieties || s.Id == request.SocietyId!.Value);
             var societyName = "All societies";
             if (!allSocieties)
             {
@@ -49,9 +47,10 @@ namespace HubManagement.Application.Analytics.Queries
                     .FirstOrDefault() ?? "Society";
             }
 
-            var societyIdSet = scopedSocietyIds.ToHashSet();
+            // Last 7 UTC days only — do not load the full analytics history.
             var scopedAnalytics = _analytics.GetAll()
-                .Where(a => societyIdSet.Contains(a.SocietyId))
+                .Where(a => a.Day >= last7From && a.Day <= todayUtc)
+                .Where(a => allSocieties || a.SocietyId == request.SocietyId!.Value)
                 .ToList();
 
             // Today KPIs must use today's rollup only — never fall back to a prior day
@@ -66,26 +65,25 @@ namespace HubManagement.Application.Analytics.Queries
                 .DefaultIfEmpty(null)
                 .Max();
 
-            // Pending is a live queue, not a daily received counter.
+            // Pending is a live queue, not a daily received counter. Count in SQL.
             var pendingPickup = _packages.GetAll()
-                .AsEnumerable()
                 .Count(p =>
-                    societyIdSet.Contains(p.SocietyId) &&
+                    (allSocieties || p.SocietyId == request.SocietyId!.Value) &&
                     p.Status != PackageStatus.Delivered);
 
-            var last7From = todayUtc.AddDays(-6);
-            var last7Rows = scopedAnalytics
-                .Where(a => a.Day >= last7From && a.Day <= todayUtc)
-                .ToList();
+            var last7Rows = scopedAnalytics;
             var packagesLast7 = last7Rows.Sum(a => a.PackagesReceived);
             var deliveredLast7 = last7Rows.Sum(a => a.PackagesDelivered);
 
-            var returns = _returns.GetAll().AsEnumerable()
-                .Where(r => societyIdSet.Contains(r.SocietyId))
-                .ToList();
             var todayStart = AnalyticsScope.StartOfDayUtc(todayUtc);
             var tomorrowStart = AnalyticsScope.StartOfDayUtc(todayUtc.AddDays(1));
             var last7Start = AnalyticsScope.StartOfDayUtc(last7From);
+            var returns = _returns.GetAll()
+                .Where(r => allSocieties || r.SocietyId == request.SocietyId!.Value)
+                .Where(r =>
+                    (r.ReceivedAtUtc != null && r.ReceivedAtUtc >= last7Start && r.ReceivedAtUtc < tomorrowStart) ||
+                    (r.ReceivedAtUtc == null && r.RequestedAtUtc >= last7Start && r.RequestedAtUtc < tomorrowStart))
+                .ToList();
             var returnedToday = AnalyticsMetricsCalculator.CountReturned(returns, todayStart, tomorrowStart);
             var returnedLast7 = AnalyticsMetricsCalculator.CountReturned(returns, last7Start, tomorrowStart);
 

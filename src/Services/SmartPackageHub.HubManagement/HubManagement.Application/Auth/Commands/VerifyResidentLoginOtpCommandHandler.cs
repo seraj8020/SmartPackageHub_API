@@ -3,6 +3,7 @@ using System.Text;
 using HubManagement.Application.Auth.DTOs;
 using HubManagement.Application.Auth.Services;
 using HubManagement.Application.HubResidents.Services;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -26,6 +27,7 @@ namespace HubManagement.Application.Auth.Commands
         private readonly ResidentSessionStore _residentSessions;
         private readonly ResidentConsentService _consent;
         private readonly ILogger<VerifyResidentLoginOtpCommandHandler> _logger;
+        private readonly SocietyAccessService _societyAccess;
 
         public VerifyResidentLoginOtpCommandHandler(
             IRepository<Resident> residents,
@@ -33,6 +35,7 @@ namespace HubManagement.Application.Auth.Commands
             ResidentSessionStore residentSessions,
             ResidentConsentService consent,
             ILogger<VerifyResidentLoginOtpCommandHandler> logger,
+            SocietyAccessService societyAccess,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _residents = residents;
@@ -40,6 +43,7 @@ namespace HubManagement.Application.Auth.Commands
             _residentSessions = residentSessions;
             _consent = consent;
             _logger = logger;
+            _societyAccess = societyAccess;
         }
 
         public override async Task<ResidentLoginResult> Handle(
@@ -66,6 +70,11 @@ namespace HubManagement.Application.Auth.Commands
             if (resident is null)
             {
                 return Fail(true, "This mobile number is not registered. Please register first.");
+            }
+
+            if (_societyAccess.IsAccessBlocked(resident.SocietyId))
+            {
+                return Fail(false, SocietyAccessService.BlockedMessage);
             }
 
             var cacheKey = RequestResidentLoginOtpCommandHandler.CacheKey(resident.Id);

@@ -1517,6 +1517,15 @@ namespace HubManagement.Infrastructure.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<DateTime?>("CoolOffEndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CoolOffStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CoolOffStartedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("DeliveredPackagePostRetentionAction")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1529,10 +1538,21 @@ namespace HubManagement.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(24);
 
+                    b.Property<DateTime?>("ExportGeneratedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ExportPackId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int>("OffboardCoolOffDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(60);
 
                     b.Property<DateTime?>("OffboardedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1557,6 +1577,12 @@ namespace HubManagement.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasDefaultValue("Asia/Kolkata");
+
+                    b.Property<DateTime?>("WipedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("WipedByUserId")
+                        .HasColumnType("uuid");
 
                     b.HasKey("Id");
 

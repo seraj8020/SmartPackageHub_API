@@ -1,4 +1,5 @@
 using HubManagement.Application.Societies.DTOs;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Commands;
@@ -16,14 +17,17 @@ namespace HubManagement.Application.Societies.Commands
                 "Updated society {SocietyId} delivered retention to {Months} months / {Action}");
 
         private readonly IRepository<Society> _societies;
+        private readonly SocietiesListCache _societiesCache;
         private readonly ILogger<UpdateSocietyRetentionPolicyCommandHandler> _logger;
 
         public UpdateSocietyRetentionPolicyCommandHandler(
             IRepository<Society> societies,
+            SocietiesListCache societiesCache,
             ILogger<UpdateSocietyRetentionPolicyCommandHandler> logger,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _societies = societies;
+            _societiesCache = societiesCache;
             _logger = logger;
         }
 
@@ -48,6 +52,7 @@ namespace HubManagement.Application.Societies.Commands
             }
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            _societiesCache.Invalidate();
             LogUpdated(
                 _logger,
                 society.Id,

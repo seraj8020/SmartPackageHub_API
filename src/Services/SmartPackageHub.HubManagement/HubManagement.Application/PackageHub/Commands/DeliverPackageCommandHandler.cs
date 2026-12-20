@@ -28,6 +28,7 @@ namespace HubManagement.Application.PackageHub.Commands
         private readonly IRepository<AuthorizedCollector> _collectors;
         private readonly IParcelPhotoStore _photos;
         private readonly ILogger<DeliverPackageCommandHandler> _logger;
+        private readonly ResidentOperationalPiiPurgeService _piiPurge;
 
         public DeliverPackageCommandHandler(
             IRepository<Package> packages,
@@ -40,6 +41,7 @@ namespace HubManagement.Application.PackageHub.Commands
             IRepository<AuthorizedCollector> collectors,
             IParcelPhotoStore photos,
             ILogger<DeliverPackageCommandHandler> logger,
+            ResidentOperationalPiiPurgeService piiPurge,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _packages = packages;
@@ -52,6 +54,7 @@ namespace HubManagement.Application.PackageHub.Commands
             _collectors = collectors;
             _photos = photos;
             _logger = logger;
+            _piiPurge = piiPurge;
         }
 
         public override async Task<PackageCommandResult> Handle(DeliverPackageCommand request, CancellationToken cancellationToken)
@@ -92,6 +95,7 @@ namespace HubManagement.Application.PackageHub.Commands
 
             await InsertCustodyHopAsync(package, method, utcNow, cancellationToken).ConfigureAwait(false);
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await _piiPurge.PurgePackageIfResidentErasedAsync(package.Id, cancellationToken).ConfigureAwait(false);
             LogPackageDelivered(_logger, package.Id, null);
             return new PackageCommandResult(true, false, true, "Package delivered.", null);
         }

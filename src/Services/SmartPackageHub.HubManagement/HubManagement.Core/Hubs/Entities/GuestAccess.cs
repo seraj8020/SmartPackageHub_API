@@ -28,6 +28,10 @@ namespace HubManagement.Core.Hubs.Entities
             return guestAccess;
         }
 
-
+        public void ScrubForErasure()
+        {
+            GuestName = "REDACTED";
+            PhoneNo = null;
+        }
     }
 }

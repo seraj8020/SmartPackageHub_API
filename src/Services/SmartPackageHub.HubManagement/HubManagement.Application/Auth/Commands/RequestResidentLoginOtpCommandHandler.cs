@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using HubManagement.Application.Auth.DTOs;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Hosting;
@@ -39,6 +40,7 @@ namespace HubManagement.Application.Auth.Commands
         private readonly AuthOptions _authOptions;
         private readonly IHostEnvironment _environment;
         private readonly ILogger<RequestResidentLoginOtpCommandHandler> _logger;
+        private readonly SocietyAccessService _societyAccess;
 
         public RequestResidentLoginOtpCommandHandler(
             IRepository<Resident> residents,
@@ -48,6 +50,7 @@ namespace HubManagement.Application.Auth.Commands
             IOptions<AuthOptions> authOptions,
             IHostEnvironment environment,
             ILogger<RequestResidentLoginOtpCommandHandler> logger,
+            SocietyAccessService societyAccess,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _residents = residents;
@@ -58,6 +61,7 @@ namespace HubManagement.Application.Auth.Commands
             _authOptions = authOptions.Value;
             _environment = environment;
             _logger = logger;
+            _societyAccess = societyAccess;
         }
 
         public override async Task<ResidentLoginOtpRequestResult> Handle(
@@ -85,6 +89,12 @@ namespace HubManagement.Application.Auth.Commands
                     null,
                     null,
                     "This mobile number is not registered. Please register first.");
+            }
+
+            if (_societyAccess.IsAccessBlocked(resident.SocietyId))
+            {
+                return new ResidentLoginOtpRequestResult(
+                    false, false, null, null, SocietyAccessService.BlockedMessage);
             }
 
             var sendSms = _featureFlags.SmsOtp;

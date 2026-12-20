@@ -1,5 +1,6 @@
 using SmartPackageHub.Common.Services.FeatureFlags.Abstractions;
 using HubManagement.Application.Intake.DTOs;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
 using Microsoft.Extensions.Logging;
@@ -44,6 +45,7 @@ namespace HubManagement.Application.Intake.Commands
         private readonly IntakeNotificationChannel _queue;
         private readonly IFeatureFlags _featureFlags;
         private readonly ILogger<ConfirmIntakeCommandHandler> _logger;
+        private readonly SocietyAccessService _societyAccess;
 
         public ConfirmIntakeCommandHandler(
             IRepository<Package> packages,
@@ -61,6 +63,7 @@ namespace HubManagement.Application.Intake.Commands
             IntakeNotificationChannel queue,
             IFeatureFlags featureFlags,
             ILogger<ConfirmIntakeCommandHandler> logger,
+            SocietyAccessService societyAccess,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _packages = packages;
@@ -78,6 +81,7 @@ namespace HubManagement.Application.Intake.Commands
             _queue = queue;
             _featureFlags = featureFlags;
             _logger = logger;
+            _societyAccess = societyAccess;
         }
 
         public override async Task<IntakeStatusResult<ConfirmIntakeResponse>> Handle(ConfirmIntakeCommand request, CancellationToken cancellationToken)
@@ -108,6 +112,14 @@ namespace HubManagement.Application.Intake.Commands
             if (placementError != null)
             {
                 return placementError;
+            }
+
+            if (placed is not null && _societyAccess.IsAccessBlocked(placed.SocietyId))
+            {
+                return new IntakeStatusResult<ConfirmIntakeResponse>(
+                    403,
+                    SocietyAccessService.BlockedMessage,
+                    null);
             }
 
             // Shelf allocation is a separate staff step after courier intake.

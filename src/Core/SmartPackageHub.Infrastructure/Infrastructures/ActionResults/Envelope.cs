@@ -25,7 +25,10 @@ namespace SmartPackageHub.Infrastructures.ActionResults
 
         public static Envelope Create(string error, HttpStatusCode statusCode)
         {
-            return new Envelope((int)statusCode, error, DateTime.UtcNow, Activity.Current?.Id);
+            var activity = Activity.Current;
+            var correlationId = activity?.GetTagItem("correlation.id") as string;
+            var traceId = correlationId ?? activity?.TraceId.ToString() ?? activity?.Id;
+            return new Envelope((int)statusCode, error, DateTime.UtcNow, traceId);
         }
 
         public EnvelopeObjectResult ToActionResult()

@@ -57,5 +57,23 @@ public sealed class ApiEndpointTests : IClassFixture<ApiFactory>
             : root.GetProperty("NoticeVersion").GetString();
 
         Assert.False(string.IsNullOrWhiteSpace(notice));
+        Assert.False(string.IsNullOrWhiteSpace(response.Headers.GetValues(CorrelationHeader).Single()));
     }
+
+    [Fact]
+    public async Task UnhandledException_ReturnsSafeMessageAndCorrelationId()
+    {
+        var response = await _client.GetAsync("/__integration/throw");
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+
+        var correlationId = response.Headers.GetValues(CorrelationHeader).Single();
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.False(string.IsNullOrWhiteSpace(correlationId));
+        Assert.Contains("Something went wrong. Please try again.", body, StringComparison.Ordinal);
+        Assert.Contains(correlationId, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("integration boom", body, StringComparison.Ordinal);
+    }
+
+    private const string CorrelationHeader = "X-Correlation-Id";
 }

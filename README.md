@@ -74,7 +74,7 @@ Useful URLs after containers are healthy:
 - **pgAdmin:** http://localhost:5050  
   - Email: `admin@admin.com`  
   - Password: `admin`
-- **Seq UI:** http://localhost:8081
+- **Seq UI:** http://localhost:8081 (published on `127.0.0.1` only)
 - **PostgreSQL (from your machine):** host `localhost`, port **`5434`**, database `PackageHubRevamp`, user `SpHubAdmin`, password `Admin@123`
 - **Redis:** `localhost:6379`
 
@@ -236,7 +236,8 @@ On first successful start against an empty database, seed data under `HubManagem
 | Cannot connect to Postgres | Confirm Docker is up; use port **5434** from the host; wait for the healthcheck to pass |
 | Port already in use | Stop the conflicting process or change the host port mapping in `docker-compose.yml` |
 | EF design-time cannot find connection string | Run commands from `HubManagement.Infrastructure` so `appsettings.json` is found |
-| Seq sink errors when API runs locally | Point Serilog `serverUrl` to `http://localhost:5341` (host), not `http://seq:5341` (Docker network DNS) |
+| Seq sink errors when API runs locally | `appsettings.Development.json` already points Serilog and OTLP at `http://localhost:5341` |
+| Production error or exception | Copy `X-Correlation-Id` from the response, then search that value in Seq. On the VM, tunnel Seq with `ssh -L 8081:127.0.0.1:8081 user@vm` and open http://localhost:8081. If Seq is empty, read `docker logs sph-api`. |
 | Docker pull fails | Sign in to Docker Hub if rate-limited; retry `docker compose pull` |
 
 ## Tests

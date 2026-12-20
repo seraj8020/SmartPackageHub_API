@@ -17,6 +17,9 @@ using HubManagement.Api.SeedDataModel;
 using System.IO.Compression;
 using HubManagement.Application.Intake.Services;
 using SmartPackageHub.Common.ConfigOptions;
+using Serilog;
+using Serilog.Events;
+using SmartPackageHub.HubManagement.Api.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,6 +39,10 @@ var services = builder.Services;
 // Add services to the container.
 builder.AddHostLogging();
 services.AddWebHostInfrastructure(builder.Configuration, "HubManagementService");
+services.AddExceptionHandler<UnhandledExceptionHandler>();
+services.AddProblemDetails();
+services.AddSingleton<OperationalErrorCounter>();
+services.AddHostedService<OpsMonitorWorker>();
 services.AddApiVersioning(ApiVersions.V2);
 services.AddControllers().AddJsonOptions(options =>
 {
@@ -189,11 +196,33 @@ if (args.Contains("--seed-only", StringComparer.OrdinalIgnoreCase))
 
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.CorrelationIdMiddleware>();
+app.UseExceptionHandler();
+app.UseSerilogRequestLogging(options =>
 {
-    app.UseDeveloperExceptionPage();
+    options.GetLevel = static (httpContext, _, exception) =>
+    {
+        if (httpContext.Request.Path.StartsWithSegments("/healthz", StringComparison.OrdinalIgnoreCase) ||
+            httpContext.Request.Path.StartsWithSegments("/liveness", StringComparison.OrdinalIgnoreCase))
+        {
+            return LogEventLevel.Verbose;
+        }
 
-}
+        if (exception is not null || httpContext.Response.StatusCode >= StatusCodes.Status500InternalServerError)
+        {
+            return LogEventLevel.Error;
+        }
+
+        return httpContext.Response.StatusCode >= StatusCodes.Status400BadRequest
+            ? LogEventLevel.Warning
+            : LogEventLevel.Information;
+    };
+    options.EnrichDiagnosticContext = static (diagnosticContext, httpContext) =>
+    {
+        diagnosticContext.Set("CorrelationId", CorrelationId.Resolve(httpContext));
+        diagnosticContext.Set("TraceId", System.Diagnostics.Activity.Current?.TraceId.ToString() ?? string.Empty);
+    };
+});
 app.UseSwaggerDocs();
 app.UseResponseCompression();
 
@@ -202,7 +231,7 @@ app.UseCors(options =>
     options.AllowAnyMethod()
            .AllowAnyHeader()
            .AllowAnyOrigin()
-           .WithExposedHeaders("Content-Disposition");
+           .WithExposedHeaders("Content-Disposition", CorrelationId.HeaderName);
 });
 //This is Required when we are doing ssl communication
 app.UseRouting();
@@ -216,6 +245,11 @@ app.MapHealthChecks("liveness", new HealthCheckOptions
     Predicate = r => r.Name.Contains("self", StringComparison.Ordinal)
 });
 app.MapControllers();
+if (string.Equals(Environment.GetEnvironmentVariable("SPH_INTEGRATION_TESTS"), "1", StringComparison.Ordinal))
+{
+    app.MapGet("/__integration/throw", static void () => throw new InvalidOperationException("integration boom"));
+}
+
 await app.RunAsync().ConfigureAwait(false);
 
 /// <summary>Exposes the implicit Program class to WebApplicationFactory integration tests.</summary>

@@ -21,7 +21,7 @@ Deep dives:
 - [ ] TLS / HTTPS certificates live
 - [ ] Postgres production database created; backups scheduled
 - [ ] Redis production instance available (required for outbound SMS queue)
-- [ ] Seq (or log sink) reachable from API/workers
+- [ ] Seq reachable from API/workers (`docker compose` starts `sph-seq`; UI is bound to `127.0.0.1:8081`)
 - [ ] Deploy SSH / CI secrets configured (`GCP_VM_HOST`, `GCP_VM_USER`, `GCP_SSH_KEY`, etc.)
 - [ ] `ASPNETCORE_ENVIRONMENT=Production`
 - [ ] Copy secrets from `appsettings.Production.Secrets.json.example` → real secrets file / vault
@@ -39,8 +39,12 @@ Deep dives:
 | [ ] | EF migrations | — | Applied on prod DB before traffic |
 | [ ] | Seed / PlatformAdmin | — | Audit actor user exists (see retention below) |
 | [ ] | Swagger | `swagger:enabled` | `false` |
-| [ ] | Logging | `Logging` / `Serilog` | Warning+ in prod; Seq URL correct |
-| [ ] | OTEL (if used) | `OTEL_EXPORTER_OTLP_*` | Prod collector endpoint or disable |
+| [ ] | Logging | `Logging` / `Serilog` | Warning+ in prod; Seq at `http://seq:5341` |
+| [ ] | Traces | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://seq:5341/ingest/otlp/v1/traces` |
+| [ ] | Seq UI | host port `8081` | Bound to `127.0.0.1` only; open with an SSH tunnel |
+| [ ] | Correlation | response header `X-Correlation-Id` | Present on API responses; search the same value in Seq |
+| [ ] | Ops alerts | `OpsJobAlerts:AlertEmail` / `AlertWebhookUrl` | Set so health failures and 5xx spikes notify ops |
+| [ ] | Health watcher | `sph-ops-watch` | Running; logs `OPS ALERT` if `/healthz` stays down |
 
 ---
 

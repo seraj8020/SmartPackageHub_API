@@ -87,7 +87,7 @@ namespace HubManagement.Application.HubResidents.Commands
             // Keep one active pickup OTP per package so deliver never scans a growing unused set.
             var priorOtps = await _otpLogs.ListAsync(
                 log => log.PackageId == pendingPackage.Id
-                    && string.Equals(log.Purpose, "Pickup", StringComparison.Ordinal)
+                    && log.Purpose == "Pickup"
                     && !log.IsUsed,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
             foreach (var prior in priorOtps)

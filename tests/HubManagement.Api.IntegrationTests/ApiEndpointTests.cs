@@ -6,7 +6,8 @@ using SmartPackageHub.HubManagement.Infrastructure;
 
 namespace HubManagement.Api.IntegrationTests;
 
-public sealed class ApiEndpointTests : IClassFixture<ApiFactory>
+[Collection("ApiHost")]
+public sealed class ApiEndpointTests
 {
     private readonly ApiFactory _factory;
     private readonly HttpClient _client;

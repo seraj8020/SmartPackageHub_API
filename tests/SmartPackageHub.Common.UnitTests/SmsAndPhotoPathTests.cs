@@ -15,12 +15,19 @@ public sealed class SmsAndPhotoPathTests
         Assert.True(SmsEncodingHelper.IsGsm7Compatible("OTP 123456"));
         Assert.False(SmsEncodingHelper.IsGsm7Compatible("OTP – 123"));
         Assert.Equal("OTP - 123", SmsEncodingHelper.ToGsm7SafeOtpMessage("OTP – 123"));
+        Assert.Equal(1, SmsEncodingHelper.EstimateSegmentCount("OTP 123456"));
+        Assert.Equal(2, SmsEncodingHelper.EstimateSegmentCount(new string('A', 161)));
+        Assert.Equal(2, SmsEncodingHelper.EstimateSegmentCount(new string('अ', 71)));
+        Assert.Contains("?", SmsEncodingHelper.ToGsm7SafeOtpMessage("OTP अ"), StringComparison.Ordinal);
     }
 
     [Fact]
     public void PhotoStoragePaths_BuildsArrivalAndDamageKeys()
     {
         Assert.Equal("arrival/photo-1.jpg", PhotoStoragePaths.ArrivalBlob("photo-1"));
+        Assert.Equal("arrival/photo-1.jpg.meta.json", PhotoStoragePaths.ArrivalMeta("photo-1"));
+        Assert.Equal("arrival/photo-1.link", PhotoStoragePaths.ArrivalLink("photo-1"));
+        Assert.Equal("parcel-blobs/photo-1.jpg", PhotoStoragePaths.LegacyArrivalBlob("photo-1"));
         Assert.StartsWith("damage/", PhotoStoragePaths.DamageBlob(Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")), StringComparison.Ordinal);
     }
 

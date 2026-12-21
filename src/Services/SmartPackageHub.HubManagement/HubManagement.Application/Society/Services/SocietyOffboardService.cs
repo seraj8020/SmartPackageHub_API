@@ -316,7 +316,8 @@ namespace HubManagement.Application.Societies.Services
         private async Task<int> WipeSocietyStaffAsync(Guid societyId)
         {
             var staffWiped = 0;
-            foreach (var userId in _userSocieties.FetchMulti(l => l.SocietyId == societyId).Select(l => l.UserId))
+            var staffIds = _userSocieties.FetchMulti(l => l.SocietyId == societyId).Select(l => l.UserId).ToList();
+            foreach (var userId in staffIds)
             {
                 var otherLinks = _userSocieties.FetchMulti(l => l.UserId == userId && l.SocietyId != societyId).Any();
                 var user = await _users.GetByIdAsync(userId).ConfigureAwait(false);

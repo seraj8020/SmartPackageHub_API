@@ -10,6 +10,9 @@ namespace HubManagement.Application.Intake.DTOs
     [ExcludeFromCodeCoverage]
     public sealed class BatchIntakeRequest
     {
-        public IList<ConfirmIntakeRequest> Items { get; } = new List<ConfirmIntakeRequest>();
+        // Setter required so System.Text.Json reliably binds the offline intake queue.
+#pragma warning disable CA2227
+        public IList<ConfirmIntakeRequest> Items { get; set; } = new List<ConfirmIntakeRequest>();
+#pragma warning restore CA2227
     }
 }

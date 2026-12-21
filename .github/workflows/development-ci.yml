@@ -1,0 +1,63 @@
+# Development CI for SmartPackageHub API — same build and test steps as QA.
+# Deploy stays on the QA branch only, so Development never updates the QA VM.
+name: Development API
+
+on:
+  push:
+    branches: [Development]
+  pull_request:
+    branches: [Development]
+  workflow_dispatch:
+
+concurrency:
+  group: dev-api-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  API_PROJECT: src/Services/SmartPackageHub.HubManagement/HubManagement.Api/HubManagement.Api.csproj
+
+jobs:
+  build:
+    if: >
+      github.event_name == 'pull_request' ||
+      github.ref == 'refs/heads/Development'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # Restore/build the API csproj only — repo root has multiple .sln/.slnLaunch
+      # files and a docker-compose.dcproj that breaks bare `dotnet restore`.
+      - name: Restore
+        run: dotnet restore "$API_PROJECT"
+
+      - name: Build
+        run: dotnet build "$API_PROJECT" --configuration Release --no-restore
+
+      - name: Unit tests
+        run: bash scripts/run-tests.sh unit coverage
+
+      - name: Upload unit coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-unit-coverage
+          path: TestResults
+          retention-days: 7
+
+      - name: Integration tests
+        run: bash scripts/run-tests.sh integration
+
+      - name: Publish
+        run: dotnet publish "$API_PROJECT" --configuration Release -o publish
+
+      - name: Upload publish output
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-publish
+          path: publish
+          retention-days: 7

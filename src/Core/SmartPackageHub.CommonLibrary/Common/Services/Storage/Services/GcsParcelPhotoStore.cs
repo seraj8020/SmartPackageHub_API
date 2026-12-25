@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -34,6 +35,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
         private readonly string _bucket;
         private readonly string _prefix;
         private readonly ILogger<GcsParcelPhotoStore> _logger;
+        private readonly ConcurrentDictionary<string, StoredParcelPhoto> _recent = new(StringComparer.OrdinalIgnoreCase);
 
         public GcsParcelPhotoStore(
             IOptions<ParcelPhotoStorageOptions> options,
@@ -61,17 +63,15 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             CancellationToken cancellationToken = default)
         {
             var id = RequireGuid(clientPhotoId);
-            var existing = await FindAsync(id, cancellationToken).ConfigureAwait(false);
-            if (existing != null)
-                return existing;
+            if (_recent.TryGetValue(id, out var cached))
+                return cached;
 
-            // Normal / undamaged arrival path — never writes under damage/.
+            // New confirm uploads already use a fresh client photo id. Skip the two
+            // meta downloads that miss on every first save; a retry overwrites the same objects.
             var key = PhotoStoragePaths.ArrivalBlob(id);
             var objectName = ObjectName(key);
             var payload = bytes.ToArray();
             var type = string.IsNullOrWhiteSpace(contentType) ? "image/jpeg" : contentType;
-
-            await UploadBytesAsync(objectName, payload, type, cancellationToken).ConfigureAwait(false);
 
             var stored = new StoredParcelPhoto(
                 id,
@@ -81,9 +81,12 @@ namespace SmartPackageHub.Common.Services.Storage.Services
                 payload.Length);
 
             var metaBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(stored));
-            await UploadBytesAsync(objectName + ".meta.json", metaBytes, "application/json", cancellationToken)
+            await Task.WhenAll(
+                    UploadBytesAsync(objectName, payload, type, cancellationToken),
+                    UploadBytesAsync(objectName + ".meta.json", metaBytes, "application/json", cancellationToken))
                 .ConfigureAwait(false);
 
+            _recent[id] = stored;
             LogUploaded(_logger, objectName, _bucket, null);
             return stored;
         }
@@ -96,6 +99,9 @@ namespace SmartPackageHub.Common.Services.Storage.Services
                 return null;
 
             var guid = id.ToString("D");
+            if (_recent.TryGetValue(guid, out var cached))
+                return cached;
+
             foreach (var metaRelative in new[]
                      {
                          PhotoStoragePaths.ArrivalMeta(guid),
@@ -111,11 +117,14 @@ namespace SmartPackageHub.Common.Services.Storage.Services
                         await _storage.DownloadObjectAsync(_bucket, metaName, stream, cancellationToken: cancellationToken)
                             .ConfigureAwait(false);
                         stream.Position = 0;
-                        return await JsonSerializer.DeserializeAsync<StoredParcelPhoto>(
+                        var found = await JsonSerializer.DeserializeAsync<StoredParcelPhoto>(
                                 stream,
                                 MetaJsonOptions,
                                 cancellationToken)
                             .ConfigureAwait(false);
+                        if (found != null)
+                            _recent[guid] = found;
+                        return found;
                     }
                 }
                 catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)

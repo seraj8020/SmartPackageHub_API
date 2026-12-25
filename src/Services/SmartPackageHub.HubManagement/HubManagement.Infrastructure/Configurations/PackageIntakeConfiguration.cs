@@ -39,6 +39,10 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
                 .HasForeignKey(e => e.CourierAgentId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            // Confirm replay looks up the prior intake by the phone's client request id.
+            builder.HasIndex(e => e.ClientRequestId)
+                .HasDatabaseName("IX_PackageIntakes_ClientRequestId");
         }
     }
 }

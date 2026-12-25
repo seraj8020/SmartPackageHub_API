@@ -171,7 +171,8 @@ namespace HubManagement.Application.Intake.Commands
                 resident?.Id,
                 matchedSocietyId ?? resident?.SocietyId,
                 request.StaffUserId,
-                requireResidentWhenSocietyMissing: false).ConfigureAwait(false);
+                requireResidentWhenSocietyMissing: false,
+                knownResident: resident).ConfigureAwait(false);
 
             if (!placed.Succeeded)
             {
@@ -214,7 +215,7 @@ namespace HubManagement.Application.Intake.Commands
                 LogPhotoLinkFailed(_logger, prior.Id, priorPackage.CourierAwb, ex);
             }
 
-            return new IntakeStatusResult<ConfirmIntakeResponse>(200, null, await MapAsync(prior, priorPackage, null).ConfigureAwait(false));
+            return new IntakeStatusResult<ConfirmIntakeResponse>(200, null, await MapAsync(prior, priorPackage, null, null).ConfigureAwait(false));
         }
 
         private static (string? awb, string? courier, string? name, string? tower, string? flat, string? trackingError) ParseAndValidateTracking(ConfirmIntakeRequest request)
@@ -403,9 +404,13 @@ namespace HubManagement.Application.Intake.Commands
             }
 
             _packages.Insert(package);
-            var staffName = await PackageCustodyRecorder
-                .ResolveUsernameAsync(_users, package.StaffUserId, cancellationToken)
-                .ConfigureAwait(false);
+            var staffName = placed.StaffUsername;
+            if (string.IsNullOrWhiteSpace(staffName))
+            {
+                staffName = await PackageCustodyRecorder
+                    .ResolveUsernameAsync(_users, package.StaffUserId, cancellationToken)
+                    .ConfigureAwait(false);
+            }
             PackageCustodyRecorder.RecordReceivedAtHub(_custodyHops, package, staffName);
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -423,7 +428,7 @@ namespace HubManagement.Application.Intake.Commands
             if (request.IsCod)
                 _queue.Enqueue(package.PackageIntake.Id);
             LogIntakeConfirmed(_logger, package.PackageIntake.Id, awb, null);
-            return new IntakeStatusResult<ConfirmIntakeResponse>(200, null, await MapAsync(package.PackageIntake, package, null).ConfigureAwait(false));
+            return new IntakeStatusResult<ConfirmIntakeResponse>(200, null, await MapAsync(package.PackageIntake, package, null, resident).ConfigureAwait(false));
         }
 
         private CourierAgent? FindAgent(Guid societyId, string? courier)
@@ -431,12 +436,13 @@ namespace HubManagement.Application.Intake.Commands
             if (string.IsNullOrWhiteSpace(courier))
                 return null;
 
-            return _agents.GetAll().AsEnumerable().FirstOrDefault(agent =>
-                agent.IsActive &&
-                agent.SocietyId == societyId &&
-                !string.IsNullOrWhiteSpace(agent.CarrierName) &&
-                (courier.Contains(agent.CarrierName, StringComparison.OrdinalIgnoreCase) ||
-                 agent.CarrierName.Contains(courier, StringComparison.OrdinalIgnoreCase)));
+            return _agents
+                .FetchMulti(agent => agent.SocietyId == societyId && agent.IsActive, noTracking: true)
+                .AsEnumerable()
+                .FirstOrDefault(agent =>
+                    !string.IsNullOrWhiteSpace(agent.CarrierName) &&
+                    (courier.Contains(agent.CarrierName, StringComparison.OrdinalIgnoreCase) ||
+                     agent.CarrierName.Contains(courier, StringComparison.OrdinalIgnoreCase)));
         }
 
         private async Task LinkPhotoAsync(string? clientPhotoId, Guid intakeId, Guid packageId, CancellationToken cancellationToken)
@@ -444,16 +450,20 @@ namespace HubManagement.Application.Intake.Commands
             if (string.IsNullOrWhiteSpace(clientPhotoId) || !Guid.TryParse(clientPhotoId, out _))
                 return;
 
-            await _photos.WriteLinkAsync(clientPhotoId, intakeId, packageId, cancellationToken).ConfigureAwait(false);
+            // LinkAsync writes the storage link once. Writing it here as well doubled the GCS call.
             var linked = await IntakePhotoLinker.LinkAsync(_photos, _images, clientPhotoId, intakeId, packageId, cancellationToken).ConfigureAwait(false);
             if (linked.Inserted)
                 await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        private async Task<ConfirmIntakeResponse> MapAsync(PackageIntake intake, Package package, string? knownOtp)
+        private async Task<ConfirmIntakeResponse> MapAsync(PackageIntake intake, Package package, string? knownOtp, Resident? knownResident)
         {
             ResidentMatchDto? resident = null;
-            if (package.ResidentId is Guid residentId)
+            if (knownResident != null && package.ResidentId == knownResident.Id)
+            {
+                resident = ResidentMatcher.ToDto(knownResident);
+            }
+            else if (package.ResidentId is Guid residentId)
             {
                 var row = await _residents.GetByIdAsync(residentId).ConfigureAwait(false);
                 if (row != null)
@@ -461,8 +471,8 @@ namespace HubManagement.Application.Intake.Commands
             }
 
             var shelfCode = package.ShelfId is Guid shelfId ? (await _shelves.GetByIdAsync(shelfId).ConfigureAwait(false))?.Code ?? string.Empty : string.Empty;
-            var otp = knownOtp ?? _otpLogs.GetAll()
-                .Where(log => log.PackageId == package.Id && log.Purpose == "Pickup")
+            var otp = knownOtp ?? _otpLogs
+                .FetchMulti(log => log.PackageId == package.Id && log.Purpose == "Pickup", noTracking: true)
                 .AsEnumerable()
                 .OrderByDescending(log => log.Expiry?.Value)
                 .Select(log => log.Token?.Value)
@@ -470,8 +480,10 @@ namespace HubManagement.Application.Intake.Commands
             var templateName = package.IsCod && package.CodApprovalStatus == CodApprovalStatus.Pending
                 ? "CodApprovalRequired"
                 : "IntakeReceived";
-            var notified = _notifications.GetAll().Any(notification =>
-                notification.PackageId == package.Id && notification.Content.TemplateName == templateName);
+            var notified = _notifications
+                .FetchMulti(notification => notification.PackageId == package.Id, noTracking: true)
+                .AsEnumerable()
+                .Any(notification => string.Equals(notification.Content.TemplateName, templateName, StringComparison.Ordinal));
 
             return new ConfirmIntakeResponse
             {

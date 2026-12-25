@@ -48,6 +48,8 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.OwnsOne(e => e.SphTrackingNumber, trackingBuilder =>
             {
                 trackingBuilder.Property(t => t.Value).HasColumnName("SphTrackingNumber").IsRequired().HasMaxLength(100);
+                trackingBuilder.HasIndex(t => t.Value)
+                    .HasDatabaseName("IX_Packages_SphTrackingNumber");
             });
 
             builder.OwnsOne(e => e.Dimensions, dimBuilder =>
@@ -105,6 +107,9 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             // Resident inbox: resident + not-delivered.
             builder.HasIndex(e => new { e.ResidentId, e.Status })
                 .HasDatabaseName("IX_Packages_ResidentId_Status");
+            // Confirm intake rejects an AWB that is already open at the hub.
+            builder.HasIndex(e => e.CourierAwb)
+                .HasDatabaseName("IX_Packages_CourierAwb");
         }
     }
 }

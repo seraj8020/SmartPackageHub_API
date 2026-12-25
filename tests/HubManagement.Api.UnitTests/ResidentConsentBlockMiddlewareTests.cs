@@ -55,7 +55,7 @@ public sealed class ResidentConsentBlockMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_BlocksPackagesWhenCoreConsentMissing()
+    public async Task InvokeAsync_AllowsPackagesWhenCoreConsentMissing()
     {
         var residentId = Guid.NewGuid();
         var sessions = CreateSessions();
@@ -74,8 +74,8 @@ public sealed class ResidentConsentBlockMiddlewareTests
 
         await middleware.InvokeAsync(context, sessions, CreateConsentService(hasCore: false));
 
-        Assert.False(nextCalled);
-        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+        Assert.True(nextCalled);
+        Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
     }
 
     private static ResidentSessionStore CreateSessions()

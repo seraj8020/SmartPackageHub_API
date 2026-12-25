@@ -29,6 +29,7 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<AuthorizedCollector> _collectors;
         private readonly IParcelPhotoStore _photos;
         private readonly SensitiveAuditWriter _audit;
+        private readonly IRepository<Society> _societies;
 
         public GetResidentPackageDetailQueryHandler(
             IMapper mapper,
@@ -43,7 +44,8 @@ namespace HubManagement.Application.HubResidents.Queries
             IRepository<PackageImage> images,
             IRepository<AuthorizedCollector> collectors,
             IParcelPhotoStore photos,
-            SensitiveAuditWriter audit) : base(mapper)
+            SensitiveAuditWriter audit,
+            IRepository<Society> societies) : base(mapper)
         {
             _residents = residents;
             _packages = packages;
@@ -57,6 +59,7 @@ namespace HubManagement.Application.HubResidents.Queries
             _collectors = collectors;
             _photos = photos;
             _audit = audit;
+            _societies = societies;
         }
 
         protected override async Task<ResidentPackageDetailDto?> HandleAsync(GetResidentPackageDetailQuery request)
@@ -118,6 +121,9 @@ namespace HubManagement.Application.HubResidents.Queries
                 .FindActiveCollectorAsync(_collectors, package.Id, DateTime.UtcNow)
                 .ConfigureAwait(false);
 
+            var society = await _societies.GetByIdAsync(package.SocietyId).ConfigureAwait(false);
+            var overdueAfterHours = society?.OverdueAfterHours ?? ResidentPackageOverdue.DefaultOverdueAfterHours;
+
             return MapDetail(
                 package,
                 slot,
@@ -128,7 +134,8 @@ namespace HubManagement.Application.HubResidents.Queries
                 hubNote,
                 yourReturn,
                 shelf,
-                collector);
+                collector,
+                overdueAfterHours);
         }
 
         private async Task<(
@@ -246,19 +253,22 @@ namespace HubManagement.Application.HubResidents.Queries
             HubIntakeDamageNoteDto? hubNote,
             ResidentReturnRequestDto? yourReturn,
             Shelf? shelf,
-            AuthorizedCollector? collector)
+            AuthorizedCollector? collector,
+            int overdueAfterHours)
         {
-            var isShelvedOrWaiting = package.Status == PackageStatus.Shelved || package.Status == PackageStatus.Received;
-            var heldSpan = DateTime.UtcNow - package.RecievedAt;
-            var heldHours = (int)Math.Max(0, heldSpan.TotalHours);
-            var isOverdue = isShelvedOrWaiting && heldHours >= 24;
-            var overdueDays = isOverdue ? (int)Math.Max(1, Math.Floor(heldSpan.TotalDays)) : 0;
+            var overdue = ResidentPackageOverdue.Evaluate(
+                package.Status,
+                package.RecievedAt,
+                package.ShelfAssignedAtUtc,
+                overdueAfterHours,
+                DateTime.UtcNow);
 
             return new()
             {
                 Id = package.Id,
                 TrackingNumber = package.SphTrackingNumber.Value,
                 ReceivedAt = package.RecievedAt,
+                ShelfAssignedAtUtc = package.ShelfAssignedAtUtc,
                 Courier = package.CourierPartner,
                 Category = package.Category,
                 Weight = package.Dimensions.Weight,
@@ -289,9 +299,9 @@ namespace HubManagement.Application.HubResidents.Queries
                 ShelfAisle = shelf?.Location?.Aisle,
                 ShelfTier = shelf?.Location is null ? null : shelf.Location.Tier,
                 IsColdStorage = shelf?.IsColdStorage == true || package.IsColdStorage,
-                IsOverdue = isOverdue,
-                HeldHours = heldHours,
-                OverdueDays = overdueDays,
+                IsOverdue = overdue.IsOverdue,
+                HeldHours = overdue.HeldHours,
+                OverdueDays = overdue.OverdueDays,
                 HubArrivalPhoto = arrivalPhoto,
                 HubIntakeNote = hubNote,
                 YourReturnRequest = yourReturn,

@@ -29,11 +29,8 @@ namespace HubManagement.Application.HubUsers.Queries
         protected override Task<GetAdminUsersQueryResult> HandleAsync(GetAdminUsersQuery request)
         {
             ArgumentNullException.ThrowIfNull(request);
-            if (!string.Equals(request.CallerRole, "PlatformAdmin", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(request.CallerRole, "Admin", StringComparison.OrdinalIgnoreCase))
-            {
-                return Task.FromResult(new GetAdminUsersQueryResult(true, false, "Admin access required.", Array.Empty<UserDetailsDto>()));
-            }
+            if (!IsAdminRole(request.CallerRole))
+                return Forbidden("Admin access required.");
 
             var isPlatformAdmin = string.Equals(request.CallerRole, "PlatformAdmin", StringComparison.OrdinalIgnoreCase);
             Guid? societyId = null;
@@ -43,45 +40,51 @@ namespace HubManagement.Application.HubUsers.Queries
                     ? request.CallerSocietyIds[0]
                     : Guid.Empty;
             }
-            if (!isPlatformAdmin && societyId == Guid.Empty)
-            {
-                return Task.FromResult(new GetAdminUsersQueryResult(true, false, "No society is linked to this admin.", Array.Empty<UserDetailsDto>()));
-            }
 
-            var links = _userSocieties.GetAll().AsEnumerable().ToList();
-            var societyNames = _societies.GetAll().AsEnumerable().ToDictionary(society => society.Id, society => society.Name);
+            if (!isPlatformAdmin && societyId == Guid.Empty)
+                return Forbidden("No society is linked to this admin.");
+
+            var societyNames = LoadSocietyNames();
+            IReadOnlyList<UserDetailsDto> rows = request.ResidentsOnly
+                ? BuildResidentRows(societyId, isPlatformAdmin, societyNames)
+                : BuildStaffRows(societyId, isPlatformAdmin, societyNames);
+
+            return Task.FromResult(new GetAdminUsersQueryResult(false, true, string.Empty, rows));
+        }
+
+        private List<UserDetailsDto> BuildStaffRows(Guid? societyId, bool isPlatformAdmin, Dictionary<Guid, string> societyNames)
+        {
+            // Staff lists must not load or scan resident rows. QA has tens of thousands of residents.
+            var residentUsers = _residents.GetAll();
             var users = _users.GetAll()
+                .Where(user => !residentUsers.Any(resident => resident.UserId == user.Id))
                 .OrderBy(user => user.Username)
                 .AsEnumerable()
-                .Select(user =>
-                {
-                    var dto = UserDetailsDto.From(user);
-                    dto.SocietyIds = links.Where(link => link.UserId == user.Id).Select(link => link.SocietyId).Distinct().ToList();
-                    dto.SocietyNames = dto.SocietyIds.Where(societyNames.ContainsKey).Select(id => societyNames[id]).ToList();
-                    return dto;
-                })
                 .ToList();
 
-            var residentRows = BuildResidentRows(societyId, isPlatformAdmin, societyNames);
-
-            if (request.ResidentsOnly)
-                return Task.FromResult(new GetAdminUsersQueryResult(false, true, string.Empty, residentRows));
+            var linksByUser = LoadLinksByUser(users.Select(user => user.Id).ToList());
+            var rows = users.Select(user =>
+            {
+                var dto = UserDetailsDto.From(user);
+                dto.SocietyIds = linksByUser.TryGetValue(user.Id, out var ids) ? ids : [];
+                dto.SocietyNames = NamesFor(dto.SocietyIds, societyNames);
+                return dto;
+            }).ToList();
 
             if (!isPlatformAdmin)
-                users = users.Where(user => user.SocietyIds.Contains(societyId!.Value)).ToList();
+                rows = rows.Where(user => user.SocietyIds.Contains(societyId!.Value)).ToList();
 
-            var residentUserIds = _residents.GetAll().AsEnumerable().Select(resident => resident.UserId).ToHashSet();
-            var staff = users.Where(user => !residentUserIds.Contains(user.Id)).ToList();
-            return Task.FromResult(new GetAdminUsersQueryResult(false, true, string.Empty, staff));
+            return rows;
         }
 
         private List<UserDetailsDto> BuildResidentRows(Guid? societyId, bool isPlatformAdmin, Dictionary<Guid, string> societyNames)
         {
-            var residents = _residents.GetAll().AsEnumerable();
+            IQueryable<Resident> residentQuery = _residents.GetAll();
             if (!isPlatformAdmin)
-                residents = residents.Where(resident => resident.SocietyId == societyId);
+                residentQuery = residentQuery.Where(resident => resident.SocietyId == societyId);
 
-            var userMap = _users.GetAll().AsEnumerable().ToDictionary(user => user.Id, user => user);
+            var residents = residentQuery.AsEnumerable().ToList();
+            var userMap = LoadResidentUsers(residentQuery, isPlatformAdmin);
             return residents
                 .Where(resident => userMap.ContainsKey(resident.UserId))
                 .Select(resident =>
@@ -107,5 +110,44 @@ namespace HubManagement.Application.HubUsers.Queries
                 })
                 .ToList();
         }
+
+        private Dictionary<Guid, User> LoadResidentUsers(IQueryable<Resident> residentQuery, bool isPlatformAdmin)
+        {
+            IQueryable<User> userQuery = _users.GetAll();
+            if (!isPlatformAdmin)
+            {
+                var residentUserIds = residentQuery.Select(resident => resident.UserId);
+                userQuery = userQuery.Where(user => residentUserIds.Contains(user.Id));
+            }
+
+            return userQuery.AsEnumerable().ToDictionary(user => user.Id, user => user);
+        }
+
+        private Dictionary<Guid, List<Guid>> LoadLinksByUser(List<Guid> userIds)
+        {
+            if (userIds.Count == 0)
+                return [];
+
+            return _userSocieties.GetAll()
+                .Where(link => userIds.Contains(link.UserId))
+                .AsEnumerable()
+                .GroupBy(link => link.UserId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(link => link.SocietyId).Distinct().ToList());
+        }
+
+        private Dictionary<Guid, string> LoadSocietyNames() =>
+            _societies.GetAll().AsEnumerable().ToDictionary(society => society.Id, society => society.Name);
+
+        private static List<string> NamesFor(IReadOnlyCollection<Guid> societyIds, Dictionary<Guid, string> societyNames) =>
+            societyIds.Where(societyNames.ContainsKey).Select(id => societyNames[id]).ToList();
+
+        private static bool IsAdminRole(string role) =>
+            string.Equals(role, "PlatformAdmin", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase);
+
+        private static Task<GetAdminUsersQueryResult> Forbidden(string message) =>
+            Task.FromResult(new GetAdminUsersQueryResult(true, false, message, Array.Empty<UserDetailsDto>()));
     }
 }

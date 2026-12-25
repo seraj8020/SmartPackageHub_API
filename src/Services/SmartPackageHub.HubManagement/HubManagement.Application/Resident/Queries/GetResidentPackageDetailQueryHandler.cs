@@ -1,4 +1,5 @@
 using AutoMapper;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.DeliverySlots;
 using HubManagement.Application.DeliverySlots.DTOs;
 using HubManagement.Application.DeliverySlots.Helpers;
@@ -6,6 +7,7 @@ using HubManagement.Application.DeliverySlots.Services;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
+using HubManagement.Core.Hubs.Models;
 using SmartPackageHub.Applications.Abstractions.Queries;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 using SmartPackageHub.Common.Services.Storage.Abstractions;
@@ -26,6 +28,8 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<PackageImage> _images;
         private readonly IRepository<AuthorizedCollector> _collectors;
         private readonly IParcelPhotoStore _photos;
+        private readonly SensitiveAuditWriter _audit;
+        private readonly IRepository<Society> _societies;
 
         public GetResidentPackageDetailQueryHandler(
             IMapper mapper,
@@ -39,7 +43,9 @@ namespace HubManagement.Application.HubResidents.Queries
             IRepository<Shelf> shelves,
             IRepository<PackageImage> images,
             IRepository<AuthorizedCollector> collectors,
-            IParcelPhotoStore photos) : base(mapper)
+            IParcelPhotoStore photos,
+            SensitiveAuditWriter audit,
+            IRepository<Society> societies) : base(mapper)
         {
             _residents = residents;
             _packages = packages;
@@ -52,6 +58,8 @@ namespace HubManagement.Application.HubResidents.Queries
             _images = images;
             _collectors = collectors;
             _photos = photos;
+            _audit = audit;
+            _societies = societies;
         }
 
         protected override async Task<ResidentPackageDetailDto?> HandleAsync(GetResidentPackageDetailQuery request)
@@ -72,6 +80,37 @@ namespace HubManagement.Application.HubResidents.Queries
             var arrivalPhoto = await TryResolveArrivalPhotoAsync(resident.Id, package.Id).ConfigureAwait(false);
             var (isDamaged, hubNote) = await ResolveDamageAsync(resident.Id, package.Id, intake)
                 .ConfigureAwait(false);
+            if (arrivalPhoto?.ArrivalPhotoUrl is not null)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoSignedUrlIssued,
+                    new { kind = "arrival", source = "package-detail", signed = arrivalPhoto.ArrivalPhotoExpiresAtUtc is not null });
+            }
+
+            if (hubNote?.DamagePhotoUrl is not null)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoSignedUrlIssued,
+                    new { kind = "damage", source = "package-detail", signed = hubNote.DamagePhotoExpiresAtUtc is not null });
+            }
+
+            if (arrivalPhoto?.ArrivalPhotoUrl is not null || hubNote?.DamagePhotoUrl is not null)
+                await _audit.WriteAsync(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoViewed,
+                    new { source = "package-detail" },
+                    CancellationToken.None).ConfigureAwait(false);
             var yourReturn = await ResolveReturnAsync(resident.Id, package.Id).ConfigureAwait(false);
 
             Shelf? shelf = null;
@@ -81,6 +120,9 @@ namespace HubManagement.Application.HubResidents.Queries
             var collector = await PackageHoldLookup
                 .FindActiveCollectorAsync(_collectors, package.Id, DateTime.UtcNow)
                 .ConfigureAwait(false);
+
+            var society = await _societies.GetByIdAsync(package.SocietyId).ConfigureAwait(false);
+            var overdueAfterHours = society?.OverdueAfterHours ?? ResidentPackageOverdue.DefaultOverdueAfterHours;
 
             return MapDetail(
                 package,
@@ -92,7 +134,8 @@ namespace HubManagement.Application.HubResidents.Queries
                 hubNote,
                 yourReturn,
                 shelf,
-                collector);
+                collector,
+                overdueAfterHours);
         }
 
         private async Task<(
@@ -210,12 +253,22 @@ namespace HubManagement.Application.HubResidents.Queries
             HubIntakeDamageNoteDto? hubNote,
             ResidentReturnRequestDto? yourReturn,
             Shelf? shelf,
-            AuthorizedCollector? collector) =>
-            new()
+            AuthorizedCollector? collector,
+            int overdueAfterHours)
+        {
+            var overdue = ResidentPackageOverdue.Evaluate(
+                package.Status,
+                package.RecievedAt,
+                package.ShelfAssignedAtUtc,
+                overdueAfterHours,
+                DateTime.UtcNow);
+
+            return new()
             {
                 Id = package.Id,
                 TrackingNumber = package.SphTrackingNumber.Value,
                 ReceivedAt = package.RecievedAt,
+                ShelfAssignedAtUtc = package.ShelfAssignedAtUtc,
                 Courier = package.CourierPartner,
                 Category = package.Category,
                 Weight = package.Dimensions.Weight,
@@ -246,9 +299,13 @@ namespace HubManagement.Application.HubResidents.Queries
                 ShelfAisle = shelf?.Location?.Aisle,
                 ShelfTier = shelf?.Location is null ? null : shelf.Location.Tier,
                 IsColdStorage = shelf?.IsColdStorage == true || package.IsColdStorage,
+                IsOverdue = overdue.IsOverdue,
+                HeldHours = overdue.HeldHours,
+                OverdueDays = overdue.OverdueDays,
                 HubArrivalPhoto = arrivalPhoto,
                 HubIntakeNote = hubNote,
                 YourReturnRequest = yourReturn,
             };
+        }
     }
 }

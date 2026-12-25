@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class ImportResidentsRowResultDto
     {
         public int Line { get; init; }

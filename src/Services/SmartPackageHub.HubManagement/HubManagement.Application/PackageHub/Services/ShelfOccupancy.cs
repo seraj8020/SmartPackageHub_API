@@ -4,14 +4,14 @@ using HubManagement.Core.Hubs.Models;
 namespace HubManagement.Application.PackageHub.Services
 {
     /// <summary>
-    /// Slot occupancy rules for first-class shelf codes (e.g. A-12-3).
-    /// Dispatched packages keep the slot reserved until real exit (delivered / return closed).
+    /// Slot occupancy for first-class shelf codes (e.g. A-12-3).
+    /// Dispatched packages do not hold the slot — while out for door delivery the
+    /// rack/tier can be reused; failed-delivery re-shelve may keep or change the slot.
     /// </summary>
     public static class ShelfOccupancy
     {
         public static bool OccupiesSlot(PackageStatus status) =>
             status is PackageStatus.Shelved
-                or PackageStatus.Dispatched
                 or PackageStatus.ReturnShelved;
 
         public static bool OccupiesSlot(Package package)

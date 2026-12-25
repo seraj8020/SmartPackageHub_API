@@ -29,6 +29,8 @@ namespace HubManagement.Application.Intake.Queries
                 : _shelves.FetchMulti(shelf => shelf.SocietyId == societyId, noTracking: true)).ToList();
 
             var wantsCold = request.RequiresColdStorage == true;
+            // Intake suggestions never use dedicated return racks.
+            societyShelves = societyShelves.Where(shelf => !shelf.IsReturnShelf).ToList();
             // Ambient: scope to resident tower. Cold: society-shared (not tower-filtered).
             var scoped = wantsCold || string.IsNullOrWhiteSpace(request.TowerOrWing)
                 ? societyShelves
@@ -59,7 +61,8 @@ namespace HubManagement.Application.Intake.Queries
                 packages,
                 societyId,
                 wantsCold,
-                request.TowerOrWing);
+                request.TowerOrWing,
+                forReturnShelf: false);
             if (shelf == null)
                 return Task.FromResult<ShelfResponse?>(null);
 

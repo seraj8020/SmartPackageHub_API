@@ -2,8 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using HubManagement.Application.Auth.DTOs;
 using HubManagement.Application.Auth.Services;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
+using Microsoft.EntityFrameworkCore;
 using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 
@@ -15,16 +17,19 @@ namespace HubManagement.Application.Auth.Commands
         private readonly IRepository<User> _users;
         private readonly IRepository<UserSociety> _userSocieties;
         private readonly PlatformAdminSessionStore _sessions;
+        private readonly SocietyAccessService _societyAccess;
 
         public PlatformAdminLoginCommandHandler(
             IRepository<User> users,
             IRepository<UserSociety> userSocieties,
             PlatformAdminSessionStore sessions,
+            SocietyAccessService societyAccess,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _users = users;
             _userSocieties = userSocieties;
             _sessions = sessions;
+            _societyAccess = societyAccess;
         }
 
         public override Task<PlatformAdminLoginResult> Handle(
@@ -39,9 +44,9 @@ namespace HubManagement.Application.Auth.Commands
 
             var username = request.Username.Trim();
             var password = request.Password.Trim();
-            var user = _users.GetAll().AsEnumerable()
-                .FirstOrDefault(item =>
-                    string.Equals(item.Username, username, StringComparison.OrdinalIgnoreCase));
+            var usernamePattern = EscapeLike(username);
+            var user = _users.GetAll()
+                .FirstOrDefault(item => EF.Functions.ILike(item.Username, usernamePattern));
 
             // Valid Staff credentials → explicit Admin Portal denial (not generic invalid login).
             if (user is not null &&
@@ -61,17 +66,26 @@ namespace HubManagement.Application.Auth.Commands
                 return Task.FromResult(Fail("Invalid username or password."));
             }
 
-            var societyIds = _userSocieties.GetAll().AsEnumerable()
+            var linkedSocietyIds = _userSocieties.GetAll()
                 .Where(link => link.UserId == user.Id)
                 .Select(link => link.SocietyId)
                 .Distinct()
                 .ToList();
 
             var isPlatformAdmin = user.Role.Type == RoleType.PlatformAdmin;
-            if (!isPlatformAdmin && societyIds.Count == 0)
+            var societyIds = isPlatformAdmin
+                ? linkedSocietyIds
+                : _societyAccess.FilterLiveSocietyIds(linkedSocietyIds).ToList();
+
+            if (!isPlatformAdmin && linkedSocietyIds.Count == 0)
             {
                 return Task.FromResult(Fail(
                     "This society admin is not linked to any society. Contact a platform admin."));
+            }
+
+            if (!isPlatformAdmin && societyIds.Count == 0)
+            {
+                return Task.FromResult(Fail(SocietyAccessService.BlockedMessage));
             }
 
             var email = user.ContactInfo?.Email ?? string.Empty;
@@ -119,6 +133,11 @@ namespace HubManagement.Application.Auth.Commands
                 null,
                 "Your account role is Staff. Admin Portal is for Platform Admin and Society Admin only. Continue in Staff App for intake, shelves, and handover.",
                 RoleType.Staff.ToString());
+
+        private static string EscapeLike(string value) =>
+            value.Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal);
 
         private static string MaskEmail(string email)
         {

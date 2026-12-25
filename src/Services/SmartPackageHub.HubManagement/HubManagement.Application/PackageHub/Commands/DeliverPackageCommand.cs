@@ -6,6 +6,7 @@ namespace HubManagement.Application.PackageHub.Commands
     public sealed record DeliverPackageCommand(
         Guid packageId,
         DeliverPackageRequest request,
-        IReadOnlyList<Guid> StaffSocietyIds)
+        IReadOnlyList<Guid> StaffSocietyIds,
+        Guid StaffUserId = default)
         : ICreateCommand<PackageCommandResult>;
 }

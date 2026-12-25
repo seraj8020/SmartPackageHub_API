@@ -28,6 +28,7 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<PackageImage> _images;
         private readonly IRepository<Shelf> _shelves;
         private readonly IRepository<AuthorizedCollector> _collectors;
+        private readonly IRepository<Society> _societies;
         private readonly ILogger<GetResidentPackagesQueryHandler> _logger;
 
         public GetResidentPackagesQueryHandler(
@@ -40,6 +41,7 @@ namespace HubManagement.Application.HubResidents.Queries
             IRepository<PackageImage> images,
             IRepository<Shelf> shelves,
             IRepository<AuthorizedCollector> collectors,
+            IRepository<Society> societies,
             ILogger<GetResidentPackagesQueryHandler> logger) : base(mapper)
         {
             _residents = residents;
@@ -50,6 +52,7 @@ namespace HubManagement.Application.HubResidents.Queries
             _images = images;
             _shelves = shelves;
             _collectors = collectors;
+            _societies = societies;
             _logger = logger;
         }
 
@@ -121,6 +124,8 @@ namespace HubManagement.Application.HubResidents.Queries
                     .ToDictionary(shelf => shelf.Id);
 
             var now = DateTime.UtcNow;
+            var society = await _societies.GetByIdAsync(resident.SocietyId).ConfigureAwait(false);
+            var overdueAfterHours = society?.OverdueAfterHours ?? ResidentPackageOverdue.DefaultOverdueAfterHours;
             var collectorRows = await _collectors.ListAsync(
                     row => packageIds.Contains(row.PackageId) && row.IsActive,
                     cancellationToken: default,
@@ -146,43 +151,77 @@ namespace HubManagement.Application.HubResidents.Queries
                         shelvesById.TryGetValue(p.ShelfId.Value, out shelf);
                     collectorsByPackage.TryGetValue(p.Id, out var collector);
 
-                    return new ResidentPackageDto
-                    {
-                        Id = p.Id,
-                        TrackingNumber = p.SphTrackingNumber.Value,
-                        CourierAwb = string.IsNullOrWhiteSpace(p.CourierAwb) ? null : p.CourierAwb.Trim(),
-                        ReceivedAt = p.RecievedAt,
-                        Courier = p.CourierPartner,
-                        Category = p.Category,
-                        Weight = p.Dimensions.Weight,
-                        Length = p.Dimensions.Length,
-                        Width = p.Dimensions.Width,
-                        Height = p.Dimensions.Height,
-                        FlatNumber = p.FlatNumber.Value,
-                        PkgNumber = p.PkgNumber,
-                        Status = p.Status.ToString(),
-                        IsCod = p.IsCod,
-                        CodAmount = p.CodAmount,
-                        CodApprovalStatus = p.CodApprovalStatus.ToString(),
-                        DeliverySlotStatus = slot?.Status,
-                        DeliverySlotWindowStart = slot?.WindowStart,
-                        DeliverySlotWindowEnd = slot?.WindowEnd,
-                        DeliverySlotLabel = slot == null
-                            ? null
-                            : DeliverySlotWindows.LabelFor(configuredWindows, slot.WindowStart, slot.WindowEnd),
-                        PreferredDeliveryMethod = p.PreferredDeliveryMethod,
-                        IsDamaged = damagedByPackage.Contains(p.Id),
-                        HasArrivalPhoto = arrivalPhotoPackageIds.Contains(p.Id),
-                        AuthorizedCollectorName = collector?.CollectorName,
-                        AuthorizedCollectorPhone = collector?.CollectorPhone,
-                        ShelfCode = shelf?.Code,
-                        ShelfTowerOrWing = shelf?.TowerOrWing,
-                        ShelfZone = shelf?.Location?.Zone,
-                        ShelfAisle = shelf?.Location?.Aisle,
-                        ShelfTier = shelf?.Location is null ? null : shelf.Location.Tier,
-                        IsColdStorage = shelf?.IsColdStorage == true || p.IsColdStorage,
-                    };
+                    return MapInboxPackage(
+                        p,
+                        slot,
+                        shelf,
+                        collector,
+                        damagedByPackage.Contains(p.Id),
+                        arrivalPhotoPackageIds.Contains(p.Id),
+                        configuredWindows,
+                        overdueAfterHours,
+                        now);
                 }).ToList();
+        }
+
+        private static ResidentPackageDto MapInboxPackage(
+            Package p,
+            DeliverySlot? slot,
+            Shelf? shelf,
+            AuthorizedCollector? collector,
+            bool isDamaged,
+            bool hasArrivalPhoto,
+            IReadOnlyList<DeliverySlotWindowDefinition> configuredWindows,
+            int overdueAfterHours,
+            DateTime now)
+        {
+            var overdue = ResidentPackageOverdue.Evaluate(
+                p.Status,
+                p.RecievedAt,
+                p.ShelfAssignedAtUtc,
+                overdueAfterHours,
+                now);
+
+            return new ResidentPackageDto
+            {
+                Id = p.Id,
+                TrackingNumber = p.SphTrackingNumber.Value,
+                CourierAwb = string.IsNullOrWhiteSpace(p.CourierAwb) ? null : p.CourierAwb.Trim(),
+                ReceivedAt = p.RecievedAt,
+                ShelfAssignedAtUtc = p.ShelfAssignedAtUtc,
+                Courier = p.CourierPartner,
+                Category = p.Category,
+                Weight = p.Dimensions.Weight,
+                Length = p.Dimensions.Length,
+                Width = p.Dimensions.Width,
+                Height = p.Dimensions.Height,
+                FlatNumber = p.FlatNumber.Value,
+                PkgNumber = p.PkgNumber,
+                Status = p.Status.ToString(),
+                IsCod = p.IsCod,
+                CodAmount = p.CodAmount,
+                CodApprovalStatus = p.CodApprovalStatus.ToString(),
+                DeliverySlotStatus = slot?.Status,
+                DeliverySlotWindowStart = slot?.WindowStart,
+                DeliverySlotWindowEnd = slot?.WindowEnd,
+                DeliverySlotLabel = slot == null
+                    ? null
+                    : DeliverySlotWindows.LabelFor(configuredWindows, slot.WindowStart, slot.WindowEnd),
+                PreferredDeliveryMethod = p.PreferredDeliveryMethod,
+                IsDamaged = isDamaged,
+                HasArrivalPhoto = hasArrivalPhoto,
+                AuthorizedCollectorName = collector?.CollectorName,
+                AuthorizedCollectorPhone = collector?.CollectorPhone,
+                ShelfCode = shelf?.Code,
+                ShelfTowerOrWing = shelf?.TowerOrWing,
+                ShelfZone = shelf?.Location?.Zone,
+                ShelfAisle = shelf?.Location?.Aisle,
+                ShelfTier = shelf?.Location is null ? null : shelf.Location.Tier,
+                IsColdStorage = shelf?.IsColdStorage == true || p.IsColdStorage,
+                IsOverdue = overdue.IsOverdue,
+                HeldHours = overdue.HeldHours,
+                OverdueDays = overdue.OverdueDays,
+            };
         }
 
         private async Task<HashSet<Guid>> ResolveArrivalPhotoPackageIdsSafeAsync(HashSet<Guid> packageIds)

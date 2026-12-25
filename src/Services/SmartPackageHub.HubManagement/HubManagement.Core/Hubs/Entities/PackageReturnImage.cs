@@ -73,5 +73,12 @@ namespace HubManagement.Core.Hubs.Entities
                 sortOrder,
                 capturedAtUtc);
         }
+
+        public void ScrubForRetention()
+        {
+            StorageKey = "purged";
+            SHA256Hash = "purged";
+            ByteSize = 0;
+        }
     }
 }

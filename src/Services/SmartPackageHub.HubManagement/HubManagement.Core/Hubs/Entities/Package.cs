@@ -16,6 +16,7 @@ namespace HubManagement.Core.Hubs.Entities
         public Guid? ResidentId { get; private set; }
         public Guid? ShelfId { get; private set; }
         public DateTime? ShelfAssignedAtUtc { get; private set; }
+        public DateTime? OverdueReminderDismissedAtUtc { get; private set; }
         public Guid? SecureBagId { get; private set; }
         public Guid? DigitalSignOffReceiptId { get; private set; }
         public Guid StaffUserId { get; private set; }
@@ -37,6 +38,9 @@ namespace HubManagement.Core.Hubs.Entities
         public CodApprovalStatus CodApprovalStatus { get; private set; }
         public PackageIntake PackageIntake { get; private set; } = null!;
         public DateTime RecievedAt { get; private set; }
+
+        /// <summary>Set when delivered-package retention anonymise/hard-delete has been applied.</summary>
+        public DateTime? RetentionPurgedAtUtc { get; private set; }
 
         private readonly List<PackageImage> _images = new();
         public IReadOnlyCollection<PackageImage> Images => _images.AsReadOnly();
@@ -156,6 +160,11 @@ namespace HubManagement.Core.Hubs.Entities
             ShelfAssignedAtUtc = DateTime.UtcNow;
         }
 
+        public void DismissOverdueReminder(DateTime dismissedAtUtc)
+        {
+            OverdueReminderDismissedAtUtc = DateTime.SpecifyKind(dismissedAtUtc, DateTimeKind.Utc);
+        }
+
         public void AssignSecureBag(Guid secureBagId)
         {
             SecureBagId = secureBagId;
@@ -256,14 +265,15 @@ namespace HubManagement.Core.Hubs.Entities
         }
 
         /// <summary>
-        /// After a failed door delivery, restore the package to Shelved keeping the existing shelf assignment.
+        /// After a failed door delivery, restore the package to Shelved.
+        /// Caller may AssignShelf first when moving to a different rack/tier.
         /// </summary>
         public void ReShelveAfterFailedDelivery()
         {
             if (Status != PackageStatus.Dispatched)
                 throw new InvalidOperationException("Only dispatched packages can be re-shelved after a failed delivery.");
             if (ShelfId is null)
-                throw new InvalidOperationException("Cannot re-shelve without a previously assigned shelf.");
+                throw new InvalidOperationException("Cannot re-shelve without an assigned shelf slot.");
 
             Status = PackageStatus.Shelved;
         }
@@ -287,6 +297,42 @@ namespace HubManagement.Core.Hubs.Entities
                 PackageReturnStatus.ReturnClosed => PackageStatus.ReturnClosed,
                 _ => throw new ArgumentOutOfRangeException(nameof(returnStatus), returnStatus, null),
             };
+        }
+
+        /// <summary>
+        /// Scrubs resident-identifying fields after retention expiry. Keeps status/dates/ids for aggregates.
+        /// </summary>
+        public bool IsTerminalForErasure =>
+            Status is PackageStatus.Delivered or PackageStatus.ReturnClosed
+            || RetentionPurgedAtUtc.HasValue;
+
+        /// <summary>Hides the resident name on an in-flight parcel; tower/flat/AWB stay until handover.</summary>
+        public void RedactRecipientNameForErasure()
+        {
+            RecipientName = "REDACTED";
+        }
+
+        public void AnonymiseForRetention(DateTime purgedAtUtc)
+        {
+            if (RetentionPurgedAtUtc.HasValue)
+                return;
+
+            RecipientName = "REDACTED";
+            TowerWing = "REDACTED";
+            FlatNumber = UnitNumber.Create("REDACTED");
+            ResidentId = null;
+            CourierAwb = "REDACTED";
+            PreferredDeliveryMethod = null;
+            VacationHoldId = null;
+            ShelfId = null;
+            ShelfAssignedAtUtc = null;
+            SecureBagId = null;
+            RetentionPurgedAtUtc = DateTime.SpecifyKind(purgedAtUtc, DateTimeKind.Utc);
+        }
+
+        public void MarkRetentionPurged(DateTime purgedAtUtc)
+        {
+            RetentionPurgedAtUtc = DateTime.SpecifyKind(purgedAtUtc, DateTimeKind.Utc);
         }
     }
 }

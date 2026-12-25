@@ -1,4 +1,4 @@
-﻿namespace SmartPackageHub.Common.Cache
+namespace SmartPackageHub.Common.Cache
 {
     public interface ICacheService
     {

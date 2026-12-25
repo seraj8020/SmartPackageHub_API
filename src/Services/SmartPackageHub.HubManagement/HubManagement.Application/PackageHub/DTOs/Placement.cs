@@ -1,7 +1,9 @@
 using HubManagement.Core.Hubs.Entities;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.PackageHub.DTOs
 {
+    [ExcludeFromCodeCoverage]
     internal sealed record Placement(bool Found, bool Succeeded, string Message, Resident? Resident, Guid SocietyId, Guid StaffUserId, string? StaffUsername = null)
     {
         public static Placement Ok(Resident? resident, Guid societyId, Guid staffUserId, string? staffUsername = null) =>

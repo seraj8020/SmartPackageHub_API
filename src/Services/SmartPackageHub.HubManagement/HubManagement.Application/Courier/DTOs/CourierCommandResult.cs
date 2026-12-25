@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Couriers.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class CourierCommandResult
     {
         public bool Found { get; init; } = true;

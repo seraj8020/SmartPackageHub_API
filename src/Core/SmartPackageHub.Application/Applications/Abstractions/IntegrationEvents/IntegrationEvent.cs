@@ -1,7 +1,9 @@
-﻿using Newtonsoft.Json;
+using System.Diagnostics.CodeAnalysis;
+using Newtonsoft.Json;
 
 namespace SmartPackageHub.Applications.Abstractions.IntegrationEvents
 {
+    [ExcludeFromCodeCoverage]
     public class IntegrationEvent
     {
         public IntegrationEvent(Guid messageId)

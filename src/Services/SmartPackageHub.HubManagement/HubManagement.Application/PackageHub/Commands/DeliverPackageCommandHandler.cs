@@ -1,3 +1,4 @@
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Application.PackageHub.DTOs;
 using HubManagement.Application.PackageHub.Services;
@@ -28,6 +29,8 @@ namespace HubManagement.Application.PackageHub.Commands
         private readonly IRepository<AuthorizedCollector> _collectors;
         private readonly IParcelPhotoStore _photos;
         private readonly ILogger<DeliverPackageCommandHandler> _logger;
+        private readonly ResidentOperationalPiiPurgeService _piiPurge;
+        private readonly SensitiveAuditWriter _audit;
 
         public DeliverPackageCommandHandler(
             IRepository<Package> packages,
@@ -40,6 +43,8 @@ namespace HubManagement.Application.PackageHub.Commands
             IRepository<AuthorizedCollector> collectors,
             IParcelPhotoStore photos,
             ILogger<DeliverPackageCommandHandler> logger,
+            ResidentOperationalPiiPurgeService piiPurge,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _packages = packages;
@@ -52,6 +57,8 @@ namespace HubManagement.Application.PackageHub.Commands
             _collectors = collectors;
             _photos = photos;
             _logger = logger;
+            _piiPurge = piiPurge;
+            _audit = audit;
         }
 
         public override async Task<PackageCommandResult> Handle(DeliverPackageCommand request, CancellationToken cancellationToken)
@@ -91,7 +98,34 @@ namespace HubManagement.Application.PackageHub.Commands
                 return new PackageCommandResult(true, false, false, evidenceError, null);
 
             await InsertCustodyHopAsync(package, method, utcNow, cancellationToken).ConfigureAwait(false);
+            var actor = request.StaffUserId != Guid.Empty ? request.StaffUserId : package.StaffUserId;
+            var podCaptured = !string.IsNullOrWhiteSpace(payload.PhotoBase64)
+                || !string.IsNullOrWhiteSpace(payload.SignatureBase64);
+            if (podCaptured)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    actor,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PodCaptured,
+                    new
+                    {
+                        deliveryId = delivery.Id,
+                        photo = !string.IsNullOrWhiteSpace(payload.PhotoBase64),
+                        signature = !string.IsNullOrWhiteSpace(payload.SignatureBase64),
+                    });
+            }
+
+            _audit.Stage(
+                package.SocietyId,
+                actor,
+                nameof(Package),
+                package.Id,
+                SensitiveAuditActions.PackageDelivered,
+                new { deliveryId = delivery.Id, method, podCaptured });
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await _piiPurge.PurgePackageIfResidentErasedAsync(package.Id, cancellationToken).ConfigureAwait(false);
             LogPackageDelivered(_logger, package.Id, null);
             return new PackageCommandResult(true, false, true, "Package delivered.", null);
         }
@@ -151,19 +185,28 @@ namespace HubManagement.Application.PackageHub.Commands
 
             var token = payload.Token.Trim();
             var utcNow = DateTime.UtcNow;
-            var otpLog = await _otpLogs.FirstOrDefaultAsync(log =>
-                log.PackageId == package.Id &&
-                log.Purpose == "Pickup" &&
-                !log.IsUsed &&
-                log.Token != null &&
-                log.Token.Value == token &&
-                log.Expiry != null &&
-                log.Expiry.Value > utcNow).ConfigureAwait(false);
+            // Match token/expiry in memory. Filtering owned Token.Value / Expiry.Value in SQL
+            // has been unreliable with Npgsql + OwnsOne and returned null for valid OTPs.
+            var candidates = await _otpLogs.ListAsync(
+                    log =>
+                        log.PackageId == package.Id &&
+                        log.Purpose == "Pickup" &&
+                        !log.IsUsed,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            var otpLog = candidates
+                .Where(log =>
+                    log.Token is not null &&
+                    string.Equals(log.Token.Value, token, StringComparison.Ordinal) &&
+                    log.Expiry is not null &&
+                    DateTime.SpecifyKind(log.Expiry.Value, DateTimeKind.Utc) > utcNow)
+                .OrderByDescending(log => log.Expiry!.Value)
+                .FirstOrDefault();
 
             if (otpLog == null || !otpLog.ValidateCollection(token))
                 return (new PackageCommandResult(true, false, false, "Invalid, expired, or already-used OTP.", null), null, null, Guid.Empty);
 
-            _ = cancellationToken;
             return (null, package, otpLog, packageResidentId);
         }
 

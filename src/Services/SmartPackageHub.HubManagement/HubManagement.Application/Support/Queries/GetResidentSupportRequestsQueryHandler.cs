@@ -1,5 +1,6 @@
 using AutoMapper;
 using HubManagement.Application.Support.DTOs;
+using HubManagement.Application.Support.Services;
 using HubManagement.Core.Hubs.Entities;
 using SmartPackageHub.Applications.Abstractions.Queries;
 using SmartPackageHub.Applications.Abstractions.Repositories;
@@ -11,14 +12,20 @@ namespace HubManagement.Application.Support.Queries
     {
         private readonly IRepository<Resident> _residents;
         private readonly IRepository<SupportRequest> _requests;
+        private readonly IRepository<Society> _societies;
+        private readonly SupportTicketSlaService _sla;
 
         public GetResidentSupportRequestsQueryHandler(
             IMapper mapper,
             IRepository<Resident> residents,
-            IRepository<SupportRequest> requests) : base(mapper)
+            IRepository<SupportRequest> requests,
+            IRepository<Society> societies,
+            SupportTicketSlaService sla) : base(mapper)
         {
             _residents = residents;
             _requests = requests;
+            _societies = societies;
+            _sla = sla;
         }
 
         protected override async Task<List<SupportRequestDto>?> HandleAsync(
@@ -32,30 +39,23 @@ namespace HubManagement.Application.Support.Queries
             if (resident is null)
                 return null;
 
+            var society = await _societies.GetByIdAsync(resident.SocietyId).ConfigureAwait(false);
             var rows = await _requests.ListAsync(
                 item => item.ResidentId == resident.Id,
                 noTracking: true).ConfigureAwait(false);
 
-            return rows
-                .OrderByDescending(item => item.RequestedAtUtc)
-                .Select(Map)
-                .ToList();
-        }
-
-        internal static SupportRequestDto Map(SupportRequest row) =>
-            new()
+            var mapped = new List<SupportRequestDto>(rows.Count);
+            foreach (var row in rows.OrderByDescending(item => item.RequestedAtUtc))
             {
-                Id = row.Id,
-                SocietyId = row.SocietyId,
-                ResidentId = row.ResidentId,
-                ReferenceCode = row.ReferenceCode,
-                Subject = row.Subject,
-                Category = row.Topic,
-                Urgency = row.Urgency,
-                Message = row.Message,
-                Status = row.Status,
-                SupportEmail = row.SupportEmail,
-                RequestedAtUtc = row.RequestedAtUtc,
-            };
+                var linked = await _sla.FindLinkedRightsAsync(row).ConfigureAwait(false);
+                mapped.Add(SupportRequestMapper.ToDto(
+                    row,
+                    society?.TimeZoneId,
+                    _sla.RightsSlaDays,
+                    linked));
+            }
+
+            return mapped;
+        }
     }
 }

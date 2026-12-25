@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.PackageHub.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class CodResponseResult
     {
         public bool Found { get; init; }

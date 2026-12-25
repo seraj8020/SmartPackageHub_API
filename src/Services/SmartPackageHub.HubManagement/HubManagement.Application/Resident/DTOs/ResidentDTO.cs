@@ -1,7 +1,9 @@
 using HubManagement.Core.Hubs.ValueObjects;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.HubResidents.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public class ResidentDto
     {
         public string? FullName { get; set; }

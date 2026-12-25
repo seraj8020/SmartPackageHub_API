@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Analytics.DTOs
 {
     /// <summary>
@@ -9,6 +11,8 @@ namespace HubManagement.Application.Analytics.DTOs
     /// - AvgHoldDays: average (DeliveredAt − RecievedAt) in days for deliveries in range.
     /// - MemberPickupRate: deliveredInRange / receivedInRange × 100 (0 if none received).
     /// </summary>
+    
+    [ExcludeFromCodeCoverage]
     
     public sealed record ReportsExportResult(
         string FileName,

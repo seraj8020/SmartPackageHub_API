@@ -21,7 +21,7 @@ cd SmartPackageHub_API
 git checkout Development
 ```
 
-Branch flow: merge feature branches into **`Development`**. Promote to **`QA`** to trigger GitHub Actions build/deploy to GCP. Pushes to `Development` do **not** run CI.
+Branch flow: merge feature branches into **`Development`**. Promote to **`QA`** to trigger GitHub Actions build/deploy to GCP. Pushes and pull requests to `Development` or `QA` run the API test workflow.
 
 All paths below assume your current directory is the repository root (`SmartPackageHub_API`), unless a step says otherwise.
 
@@ -74,7 +74,7 @@ Useful URLs after containers are healthy:
 - **pgAdmin:** http://localhost:5050  
   - Email: `admin@admin.com`  
   - Password: `admin`
-- **Seq UI:** http://localhost:8081
+- **Seq UI:** http://localhost:8081 (published on `127.0.0.1` only)
 - **PostgreSQL (from your machine):** host `localhost`, port **`5434`**, database `PackageHubRevamp`, user `SpHubAdmin`, password `Admin@123`
 - **Redis:** `localhost:6379`
 
@@ -236,8 +236,25 @@ On first successful start against an empty database, seed data under `HubManagem
 | Cannot connect to Postgres | Confirm Docker is up; use port **5434** from the host; wait for the healthcheck to pass |
 | Port already in use | Stop the conflicting process or change the host port mapping in `docker-compose.yml` |
 | EF design-time cannot find connection string | Run commands from `HubManagement.Infrastructure` so `appsettings.json` is found |
-| Seq sink errors when API runs locally | Point Serilog `serverUrl` to `http://localhost:5341` (host), not `http://seq:5341` (Docker network DNS) |
+| Seq sink errors when API runs locally | `appsettings.Development.json` already points Serilog and OTLP at `http://localhost:5341` |
+| Production error or exception | Copy `X-Correlation-Id` from the response, then search that value in Seq. On the VM, tunnel Seq with `ssh -L 8081:127.0.0.1:8081 user@vm` and open http://localhost:8081. If Seq is empty, read `docker logs sph-api`. |
 | Docker pull fails | Sign in to Docker Hub if rate-limited; retry `docker compose pull` |
+
+## Tests
+
+Unit tests use **xUnit** and **Moq**. Integration tests also use xUnit, `WebApplicationFactory`, and Testcontainers (PostgreSQL + Redis). Integration tests refuse the live `PackageHubRevamp` database.
+
+From the repository root:
+
+```bat
+powershell -File scripts\run-tests.ps1 -Scope unit
+powershell -File scripts\run-tests.ps1 -Scope integration
+powershell -File scripts\run-tests.ps1 -Scope all -Coverage
+```
+
+Coverage output is written under `TestResults`. Classes that should not count toward coverage (DTOs, options, migrations, EF configurations, DI modules) are marked `[ExcludeFromCodeCoverage]`.
+
+CI runs unit and integration tests on Development and QA. QA deploy waits for those tests.
 
 ## Project layout (high level)
 
@@ -253,4 +270,6 @@ SmartPackageHub_API/
         ├── HubManagement.Core/        # Domain entities
         ├── HubManagement.Infrastructure/  # EF Core, migrations
         └── HubManagement.Workers/     # Background workers (e.g. outbound SMS)
+├── tests/                             # xUnit unit and integration tests
+└── scripts/run-tests.ps1              # Local test runner
 ```

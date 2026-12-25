@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Returns.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class PackageReturnDto
     {
         public Guid Id { get; set; }
@@ -19,10 +22,14 @@ namespace HubManagement.Application.Returns.DTOs
         public string? CourierPickupAwb { get; set; }
         public DateTime? ClosedAtUtc { get; set; }
         public string? PkgNumber { get; set; }
+        public bool IsColdStorage { get; set; }
         public string? CourierPartner { get; set; }
         public string? CourierAwb { get; set; }
         public string? ResidentName { get; set; }
+        public string? TowerWing { get; set; }
         public string? Unit { get; set; }
+        public bool HasHubIntakeDamage { get; set; }
+        public string? HubIntakeDamageNote { get; set; }
         public IReadOnlyList<PackageReturnImageDto> Photos { get; set; } = Array.Empty<PackageReturnImageDto>();
     }
 }

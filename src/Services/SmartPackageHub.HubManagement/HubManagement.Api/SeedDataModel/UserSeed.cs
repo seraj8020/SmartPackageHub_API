@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Api.SeedDataModel
 {
+    [ExcludeFromCodeCoverage]
     internal sealed class UserSeed
     {
         public Guid Id { get; set; }

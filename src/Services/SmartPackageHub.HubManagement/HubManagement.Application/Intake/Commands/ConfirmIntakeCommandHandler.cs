@@ -1,5 +1,6 @@
 using SmartPackageHub.Common.Services.FeatureFlags.Abstractions;
 using HubManagement.Application.Intake.DTOs;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
 using Microsoft.Extensions.Logging;
@@ -11,6 +12,7 @@ using HubManagement.Application.Intake.Helpers;
 using HubManagement.Application.Intake.Services;
 using HubManagement.Application.PackageHub.DTOs;
 using HubManagement.Application.PackageHub.Services;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.Services;
 
 namespace HubManagement.Application.Intake.Commands
@@ -38,14 +40,14 @@ namespace HubManagement.Application.Intake.Commands
         private readonly IRepository<UserSociety> _userSocieties;
         private readonly IRepository<Shelf> _shelves;
         private readonly IRepository<CourierAgent> _agents;
-        private readonly IRepository<OtpLog> _otpLogs;
-        private readonly IRepository<Notification> _notifications;
         private readonly IRepository<VacationHold> _vacationHolds;
         private readonly IRepository<PackageCustodyHop> _custodyHops;
         private readonly IParcelPhotoStore _photos;
         private readonly IntakeNotificationChannel _queue;
         private readonly IFeatureFlags _featureFlags;
         private readonly ILogger<ConfirmIntakeCommandHandler> _logger;
+        private readonly SocietyAccessService _societyAccess;
+        private readonly SensitiveAuditWriter _audit;
 
         public ConfirmIntakeCommandHandler(
             IRepository<Package> packages,
@@ -57,14 +59,14 @@ namespace HubManagement.Application.Intake.Commands
             IRepository<UserSociety> userSocieties,
             IRepository<Shelf> shelves,
             IRepository<CourierAgent> agents,
-            IRepository<OtpLog> otpLogs,
-            IRepository<Notification> notifications,
             IRepository<VacationHold> vacationHolds,
             IRepository<PackageCustodyHop> custodyHops,
             IParcelPhotoStore photos,
             IntakeNotificationChannel queue,
             IFeatureFlags featureFlags,
             ILogger<ConfirmIntakeCommandHandler> logger,
+            SocietyAccessService societyAccess,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _packages = packages;
@@ -76,14 +78,14 @@ namespace HubManagement.Application.Intake.Commands
             _userSocieties = userSocieties;
             _shelves = shelves;
             _agents = agents;
-            _otpLogs = otpLogs;
-            _notifications = notifications;
             _vacationHolds = vacationHolds;
             _custodyHops = custodyHops;
             _photos = photos;
             _queue = queue;
             _featureFlags = featureFlags;
             _logger = logger;
+            _societyAccess = societyAccess;
+            _audit = audit;
         }
 
         public override async Task<IntakeStatusResult<ConfirmIntakeResponse>> Handle(ConfirmIntakeCommand request, CancellationToken cancellationToken)
@@ -114,6 +116,14 @@ namespace HubManagement.Application.Intake.Commands
             if (placementError != null)
             {
                 return placementError;
+            }
+
+            if (placed is not null && _societyAccess.IsAccessBlocked(placed.SocietyId))
+            {
+                return new IntakeStatusResult<ConfirmIntakeResponse>(
+                    403,
+                    SocietyAccessService.BlockedMessage,
+                    null);
             }
 
             // Shelf allocation is a separate staff step after courier intake.
@@ -204,9 +214,15 @@ namespace HubManagement.Application.Intake.Commands
                 return null;
             }
 
+            var photoStored = false;
             try
             {
-                await LinkPhotoAsync(IntakeText.Clean(request.ClientPhotoId, 80), prior.Id, priorPackage.Id, cancellationToken).ConfigureAwait(false);
+                photoStored = await LinkPhotoAsync(
+                        IntakeText.Clean(request.ClientPhotoId, 80),
+                        prior.Id,
+                        priorPackage,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // Idempotent replay must still return 200 if photo link cannot write.
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -215,7 +231,10 @@ namespace HubManagement.Application.Intake.Commands
                 LogPhotoLinkFailed(_logger, prior.Id, priorPackage.CourierAwb, ex);
             }
 
-            return new IntakeStatusResult<ConfirmIntakeResponse>(200, null, await MapAsync(prior, priorPackage, null, null).ConfigureAwait(false));
+            return new IntakeStatusResult<ConfirmIntakeResponse>(
+                200,
+                null,
+                await MapAsync(prior, priorPackage, photoStored, null).ConfigureAwait(false));
         }
 
         private static (string? awb, string? courier, string? name, string? tower, string? flat, string? trackingError) ParseAndValidateTracking(ConfirmIntakeRequest request)
@@ -414,9 +433,15 @@ namespace HubManagement.Application.Intake.Commands
             PackageCustodyRecorder.RecordReceivedAtHub(_custodyHops, package, staffName);
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            var photoStored = false;
             try
             {
-                await LinkPhotoAsync(IntakeText.Clean(request.ClientPhotoId, 80), package.PackageIntake.Id, package.Id, cancellationToken).ConfigureAwait(false);
+                photoStored = await LinkPhotoAsync(
+                        IntakeText.Clean(request.ClientPhotoId, 80),
+                        package.PackageIntake.Id,
+                        package,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // Photo link must not fail an already-committed intake.
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -428,7 +453,10 @@ namespace HubManagement.Application.Intake.Commands
             if (request.IsCod)
                 _queue.Enqueue(package.PackageIntake.Id);
             LogIntakeConfirmed(_logger, package.PackageIntake.Id, awb, null);
-            return new IntakeStatusResult<ConfirmIntakeResponse>(200, null, await MapAsync(package.PackageIntake, package, null, resident).ConfigureAwait(false));
+            return new IntakeStatusResult<ConfirmIntakeResponse>(
+                200,
+                null,
+                await MapAsync(package.PackageIntake, package, photoStored, resident).ConfigureAwait(false));
         }
 
         private CourierAgent? FindAgent(Guid societyId, string? courier)
@@ -436,6 +464,7 @@ namespace HubManagement.Application.Intake.Commands
             if (string.IsNullOrWhiteSpace(courier))
                 return null;
 
+            // Society-scoped only — never scan every courier agent row.
             return _agents
                 .FetchMulti(agent => agent.SocietyId == societyId && agent.IsActive, noTracking: true)
                 .AsEnumerable()
@@ -445,19 +474,36 @@ namespace HubManagement.Application.Intake.Commands
                      agent.CarrierName.Contains(courier, StringComparison.OrdinalIgnoreCase)));
         }
 
-        private async Task LinkPhotoAsync(string? clientPhotoId, Guid intakeId, Guid packageId, CancellationToken cancellationToken)
+        private async Task<bool> LinkPhotoAsync(
+            string? clientPhotoId,
+            Guid intakeId,
+            Package package,
+            CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(clientPhotoId) || !Guid.TryParse(clientPhotoId, out _))
-                return;
+                return false;
 
-            // LinkAsync writes the storage link once. Writing it here as well doubled the GCS call.
-            var linked = await IntakePhotoLinker.LinkAsync(_photos, _images, clientPhotoId, intakeId, packageId, cancellationToken).ConfigureAwait(false);
+            // LinkAsync writes the storage link once when intake/package ids are known.
+            var linked = await IntakePhotoLinker
+                .LinkAsync(_photos, _images, clientPhotoId, intakeId, package.Id, cancellationToken)
+                .ConfigureAwait(false);
             if (linked.Inserted)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    package.StaffUserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoCaptured,
+                    new { kind = "arrival", intakeId });
                 await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            return linked.Linked;
         }
 
-        private async Task<ConfirmIntakeResponse> MapAsync(PackageIntake intake, Package package, string? knownOtp, Resident? knownResident)
+        private async Task<ConfirmIntakeResponse> MapAsync(PackageIntake intake, Package package, bool photoStored, Resident? knownResident)
         {
+            // Intake confirm never issues pickup OTP (shelving does). Skip OTP/notification table scans.
             ResidentMatchDto? resident = null;
             if (knownResident != null && package.ResidentId == knownResident.Id)
             {
@@ -470,20 +516,9 @@ namespace HubManagement.Application.Intake.Commands
                     resident = ResidentMatcher.ToDto(row);
             }
 
-            var shelfCode = package.ShelfId is Guid shelfId ? (await _shelves.GetByIdAsync(shelfId).ConfigureAwait(false))?.Code ?? string.Empty : string.Empty;
-            var otp = knownOtp ?? _otpLogs
-                .FetchMulti(log => log.PackageId == package.Id && log.Purpose == "Pickup", noTracking: true)
-                .AsEnumerable()
-                .OrderByDescending(log => log.Expiry?.Value)
-                .Select(log => log.Token?.Value)
-                .FirstOrDefault();
-            var templateName = package.IsCod && package.CodApprovalStatus == CodApprovalStatus.Pending
-                ? "CodApprovalRequired"
-                : "IntakeReceived";
-            var notified = _notifications
-                .FetchMulti(notification => notification.PackageId == package.Id, noTracking: true)
-                .AsEnumerable()
-                .Any(notification => string.Equals(notification.Content.TemplateName, templateName, StringComparison.Ordinal));
+            var shelfCode = package.ShelfId is Guid shelfId
+                ? (await _shelves.GetByIdAsync(shelfId).ConfigureAwait(false))?.Code ?? string.Empty
+                : string.Empty;
 
             return new ConfirmIntakeResponse
             {
@@ -497,13 +532,11 @@ namespace HubManagement.Application.Intake.Commands
                 IsCod = package.IsCod,
                 CodAmount = package.CodAmount,
                 CodApprovalStatus = package.CodApprovalStatus.ToString(),
-                PickupOtp = otp,
-                PickupQrPayload = string.IsNullOrEmpty(otp) ? string.Empty : $"SPH|{package.PkgNumber}|{otp}",
-                NotificationStatus = notified ? "Dispatched" : "Queued",
+                PickupOtp = string.Empty,
+                PickupQrPayload = string.Empty,
+                NotificationStatus = "Queued",
                 MatchStatus = intake.MatchStatus,
-                PhotoStored = _images
-                    .FetchMulti(image => image.IntakeId == intake.Id, noTracking: true)
-                    .Any(),
+                PhotoStored = photoStored,
                 Resident = resident
             };
         }

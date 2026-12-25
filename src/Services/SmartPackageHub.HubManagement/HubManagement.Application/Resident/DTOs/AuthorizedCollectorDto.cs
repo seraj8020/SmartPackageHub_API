@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class AuthorizedCollectorDto
     {
         public Guid Id { get; set; }

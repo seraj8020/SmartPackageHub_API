@@ -13,6 +13,7 @@ using HubManagement.Application.Intake.Services;
 using HubManagement.Application.DeliverySlots.Helpers;
 using HubManagement.Application.DeliverySlots.Services;
 using HubManagement.Application.PackageHub.DTOs;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.PackageHub.Services;
 
 namespace HubManagement.Application.PackageHub.Commands
@@ -41,6 +42,7 @@ namespace HubManagement.Application.PackageHub.Commands
         private readonly IntakeNotificationChannel _queue;
         private readonly IFeatureFlags _featureFlags;
         private readonly ILogger<AssignShelfCommandHandler> _logger;
+        private readonly SensitiveAuditWriter _audit;
 
         public AssignShelfCommandHandler(
             IRepository<Package> packages,
@@ -57,6 +59,7 @@ namespace HubManagement.Application.PackageHub.Commands
             IntakeNotificationChannel queue,
             IFeatureFlags featureFlags,
             ILogger<AssignShelfCommandHandler> logger,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _packages = packages;
@@ -73,6 +76,7 @@ namespace HubManagement.Application.PackageHub.Commands
             _queue = queue;
             _featureFlags = featureFlags;
             _logger = logger;
+            _audit = audit;
         }
 
         public override async Task<AssignShelfResult> Handle(AssignShelfCommand request, CancellationToken cancellationToken)
@@ -96,94 +100,24 @@ namespace HubManagement.Application.PackageHub.Commands
                 };
             }
 
-            // When CashOnDelivery feature is off, skip COD approval gates so staff can still shelf.
-            if (_featureFlags.CashOnDelivery)
-            {
-                if (package.IsCod && package.CodApprovalStatus == CodApprovalStatus.Pending)
-                {
-                    return new AssignShelfResult
-                    {
-                        Found = true,
-                        Succeeded = false,
-                        Message = "COD package is waiting for resident approval before it can be shelved.",
-                    };
-                }
+            var codBlocked = ValidateCodReadyToShelf(package);
+            if (codBlocked is not null)
+                return codBlocked;
 
-                if (package.IsCod && package.CodApprovalStatus == CodApprovalStatus.Rejected)
-                {
-                    return new AssignShelfResult
-                    {
-                        Found = true,
-                        Succeeded = false,
-                        Message = "COD was rejected by the resident. Package cannot be shelved.",
-                    };
-                }
-
-                if (package.IsCod && package.CodApprovalStatus != CodApprovalStatus.Approved)
-                {
-                    return new AssignShelfResult
-                    {
-                        Found = true,
-                        Succeeded = false,
-                        Message = "COD package must be approved before shelving.",
-                    };
-                }
-            }
-
-            var requestedCode = IntakeText.Clean(request.ShelfCode, 50);
-            var societyShelves = _shelves.FetchMulti(shelf => shelf.SocietyId == package.SocietyId).ToList();
-            var shelf = requestedCode == null ? null : societyShelves.FirstOrDefault(item =>
-                string.Equals(item.Code, requestedCode, StringComparison.OrdinalIgnoreCase));
-            var wasSuggested = shelf == null;
-
-            // Ambient shelves must match the resident tower; cold shelves are society-shared.
-            if (shelf != null &&
-                !shelf.IsColdStorage &&
-                !string.IsNullOrWhiteSpace(package.TowerWing) &&
-                !ResidentMatcher.TowerEquals(shelf.TowerOrWing, package.TowerWing))
+            var resolved = ResolveIntakeSlot(package, request.ShelfCode, request.IsColdStorage);
+            if (resolved.Error is not null)
             {
                 return new AssignShelfResult
                 {
                     Found = true,
+                    Conflict = resolved.Conflict,
                     Succeeded = false,
-                    Message = $"Shelf {shelf.Code} belongs to tower {shelf.TowerOrWing}, not resident tower {package.TowerWing}.",
+                    Message = resolved.Error,
                 };
             }
 
-            var societyPackages = _packages.FetchMulti(item => item.SocietyId == package.SocietyId).ToList();
-
-            if (shelf != null && ShelfOccupancy.IsFull(shelf, societyPackages))
-            {
-                // Requested A-12-3 (or rack) is occupied/reserved — fall back to next free slot.
-                wasSuggested = true;
-                shelf = ShelfSuggester.Suggest(
-                    societyShelves,
-                    societyPackages,
-                    package.SocietyId,
-                    request.IsColdStorage || package.IsColdStorage,
-                    package.TowerWing);
-            }
-
-            if (shelf == null)
-            {
-                shelf = ShelfSuggester.Suggest(
-                    societyShelves,
-                    societyPackages,
-                    package.SocietyId,
-                    request.IsColdStorage || package.IsColdStorage,
-                    package.TowerWing);
-            }
-
-            if (shelf != null && ShelfOccupancy.IsFull(shelf, societyPackages))
-            {
-                return new AssignShelfResult
-                {
-                    Found = true,
-                    Conflict = true,
-                    Succeeded = false,
-                    Message = "No free shelf slots are available. Add slots (e.g. A-12-3) or free a reserved slot.",
-                };
-            }
+            var shelf = resolved.Shelf;
+            var wasSuggested = resolved.WasSuggested;
 
             if (shelf != null)
             {
@@ -193,6 +127,16 @@ namespace HubManagement.Application.PackageHub.Commands
             }
 
             var (otp, resident) = await IssuePickupOtpIfNeededAsync(package, shelf).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(otp) && resident is not null)
+            {
+                _audit.Stage(
+                    package.SocietyId,
+                    package.StaffUserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PickupOtpGenerated,
+                    new { purpose = "Pickup", regenerated = false, source = "shelf", residentId = resident.Id });
+            }
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -210,6 +154,108 @@ namespace HubManagement.Application.PackageHub.Commands
                 Message = BuildAssignShelfMessage(shelf, wasSuggested),
                 Receipt = await MapReceiptAsync(intake, package, shelf?.Code ?? string.Empty, otp, resident).ConfigureAwait(false),
             };
+        }
+
+        private AssignShelfResult? ValidateCodReadyToShelf(Package package)
+        {
+            // When CashOnDelivery feature is off, skip COD approval gates so staff can still shelf.
+            if (!_featureFlags.CashOnDelivery || !package.IsCod)
+                return null;
+
+            if (package.CodApprovalStatus == CodApprovalStatus.Pending)
+            {
+                return new AssignShelfResult
+                {
+                    Found = true,
+                    Succeeded = false,
+                    Message = "COD package is waiting for resident approval before it can be shelved.",
+                };
+            }
+
+            if (package.CodApprovalStatus == CodApprovalStatus.Rejected)
+            {
+                return new AssignShelfResult
+                {
+                    Found = true,
+                    Succeeded = false,
+                    Message = "COD was rejected by the resident. Package cannot be shelved.",
+                };
+            }
+
+            if (package.CodApprovalStatus != CodApprovalStatus.Approved)
+            {
+                return new AssignShelfResult
+                {
+                    Found = true,
+                    Succeeded = false,
+                    Message = "COD package must be approved before shelving.",
+                };
+            }
+
+            return null;
+        }
+
+        private (Shelf? Shelf, bool WasSuggested, string? Error, bool Conflict) ResolveIntakeSlot(
+            Package package,
+            string? requestedShelfCode,
+            bool requestIsColdStorage)
+        {
+            var requestedCode = IntakeText.Clean(requestedShelfCode, 50);
+            var societyShelves = _shelves.FetchMulti(shelf => shelf.SocietyId == package.SocietyId).ToList();
+            var shelf = requestedCode == null ? null : societyShelves.FirstOrDefault(item =>
+                string.Equals(item.Code, requestedCode, StringComparison.OrdinalIgnoreCase));
+            var wasSuggested = shelf == null;
+
+            if (shelf != null && shelf.IsReturnShelf)
+            {
+                return (null, false,
+                    $"Shelf {shelf.Code} is a return shelf. Use an intake shelf for inbound packages.",
+                    false);
+            }
+
+            // Ambient shelves must match the resident tower; cold shelves are society-shared.
+            if (shelf != null &&
+                !shelf.IsColdStorage &&
+                !string.IsNullOrWhiteSpace(package.TowerWing) &&
+                !ResidentMatcher.TowerEquals(shelf.TowerOrWing, package.TowerWing))
+            {
+                return (null, false,
+                    $"Shelf {shelf.Code} belongs to tower {shelf.TowerOrWing}, not resident tower {package.TowerWing}.",
+                    false);
+            }
+
+            var societyPackages = _packages.FetchMulti(item => item.SocietyId == package.SocietyId).ToList();
+            var wantsCold = requestIsColdStorage || package.IsColdStorage;
+
+            if (shelf != null && ShelfOccupancy.IsFull(shelf, societyPackages))
+            {
+                // Requested A-12-3 (or rack) is occupied/reserved — fall back to next free slot.
+                wasSuggested = true;
+                shelf = ShelfSuggester.Suggest(
+                    societyShelves,
+                    societyPackages,
+                    package.SocietyId,
+                    wantsCold,
+                    package.TowerWing,
+                    forReturnShelf: false);
+            }
+
+            shelf ??= ShelfSuggester.Suggest(
+                societyShelves,
+                societyPackages,
+                package.SocietyId,
+                wantsCold,
+                package.TowerWing,
+                forReturnShelf: false);
+
+            if (shelf != null && ShelfOccupancy.IsFull(shelf, societyPackages))
+            {
+                return (null, wasSuggested,
+                    "No free shelf slots are available. Add slots (e.g. A-12-3) or free a reserved slot.",
+                    true);
+            }
+
+            return (shelf, wasSuggested, null, false);
         }
 
         private async Task RecordShelvedCustodyAsync(Package package, Shelf shelf, CancellationToken cancellationToken)

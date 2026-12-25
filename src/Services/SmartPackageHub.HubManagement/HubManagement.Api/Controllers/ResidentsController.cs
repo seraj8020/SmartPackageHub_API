@@ -1,10 +1,12 @@
 using HubManagement.Application.HubResidents.Commands;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Queries;
+using HubManagement.Application.Auth.Services;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using SmartPackageHub.Infrastructures.ActionResults;
 using SmartPackageHub.Common.ConfigOptions;
 
@@ -14,11 +16,46 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
     [ApiController]
     public class ResidentsController : ControllerBase
     {
-        readonly IMediator _mediator;
+        private static readonly Action<ILogger, Guid, Exception?> LogDueRemindersFailed =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Error,
+                new EventId(1, nameof(ResidentsController)),
+                "Loading collection reminders failed for resident {ResidentId}");
 
-        public ResidentsController(IMediator mediator)
+        private static readonly Action<ILogger, Guid, Exception?> LogDismissRemindersFailed =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Error,
+                new EventId(2, nameof(ResidentsController)),
+                "Saving collection reminder dismissal failed for resident {ResidentId}");
+
+        private static readonly Action<ILogger, Guid, Exception?> LogLegacyResidentSession =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Warning,
+                new EventId(3, nameof(ResidentsController)),
+                "Resident {ResidentId} used a token with no stored session; accepted as a legacy session");
+
+        private static readonly Action<ILogger, Guid, Exception?> LogResidentSessionLookupFailed =
+            LoggerMessage.Define<Guid>(
+                LogLevel.Warning,
+                new EventId(4, nameof(ResidentsController)),
+                "Resident session lookup failed for resident {ResidentId}");
+
+        readonly IMediator _mediator;
+        readonly ResidentSessionStore _residentSessions;
+        readonly AuthOptions _authOptions;
+        readonly ILogger<ResidentsController> _logger;
+
+        public ResidentsController(
+            IMediator mediator,
+            ResidentSessionStore residentSessions,
+            IOptions<AuthOptions> authOptions,
+            ILogger<ResidentsController> logger)
         {
+            ArgumentNullException.ThrowIfNull(authOptions);
             _mediator = mediator;
+            _residentSessions = residentSessions;
+            _authOptions = authOptions.Value;
+            _logger = logger;
         }
 
         [HttpPost("addresident")]
@@ -54,27 +91,306 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         [HttpGet("{id:guid}/profile")]
         [MapToApiVersion(ApiVersions.V2)]
         [ProducesResponseType(typeof(ResidentProfileDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult> GetResidentProfile(Guid id)
+        public async Task<ActionResult> GetResidentProfile(Guid id, CancellationToken cancellationToken)
         {
-            var profile = await _mediator.Send(new GetResidentProfileQuery(id)).ConfigureAwait(false);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var profile = await _mediator.Send(new GetResidentProfileQuery(id), cancellationToken)
+                .ConfigureAwait(false);
             if (profile is null)
                 return NotFound();
 
             return Ok(profile);
         }
 
+        /// <summary>
+        /// Whether this resident must accept the current privacy notice (missing or outdated ConsentLog).
+        /// </summary>
+        [HttpGet("{id:guid}/consent-status")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(ResidentConsentStatusDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult> GetConsentStatus(Guid id, CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var status = await _mediator
+                .Send(new GetResidentConsentStatusQuery(id), cancellationToken)
+                .ConfigureAwait(false);
+            if (status is null)
+                return NotFound();
+
+            return Ok(status);
+        }
+
+        /// <summary>
+        /// Record informed consent: first mobile use after admin import, settings update, or withdraw.
+        /// </summary>
+        [HttpPost("{id:guid}/consent")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(ResidentConsentStatusDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> SaveConsent(
+            Guid id,
+            [FromBody] ResidentConsentAcceptanceDto consent,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(consent);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var result = await _mediator
+                .Send(new SaveResidentConsentCommand(id, consent), cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.Succeeded || result.Status is null)
+                return BadRequest(new { Message = result.Message });
+
+            return Ok(result.Status);
+        }
+
+        /// <summary>
+        /// List data-rights requests for this resident (Access | Correction | Erasure).
+        /// </summary>
+        [HttpGet("{id:guid}/data-rights-requests")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(IReadOnlyList<DataSubjectRightsRequestDto>), StatusCodes.Status200OK)]
+        public async Task<ActionResult> ListDataRightsRequests(Guid id, CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var items = await _mediator
+                .Send(new ListMyDataRightsRequestsQuery(id), cancellationToken)
+                .ConfigureAwait(false);
+            return Ok(items);
+        }
+
+        /// <summary>
+        /// Raise a data-rights request: Access | Correction | Erasure.
+        /// </summary>
+        [HttpPost("{id:guid}/data-rights-requests")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(DataSubjectRightsRequestDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult> CreateDataRightsRequest(
+            Guid id,
+            [FromBody] CreateDataRightsRequestDto body,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(body);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var result = await _mediator
+                .Send(new CreateDataRightsRequestCommand(id, body, ReadBearerToken()), cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.Succeeded || result.Request is null)
+                return BadRequest(new { Message = result.Message, request = result.Request });
+
+            return Ok(result.Request);
+        }
+
+        /// <summary>
+        /// Resident applies their correction request (verified profile update) and closes it.
+        /// </summary>
+        [HttpPost("{id:guid}/data-rights-requests/{requestId:guid}/apply-correction")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(DataSubjectRightsRequestDto), StatusCodes.Status200OK)]
+        public async Task<ActionResult> ApplyMyCorrection(
+            Guid id,
+            Guid requestId,
+            [FromBody] DecideDataRightsRequestDto? body,
+            CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var result = await _mediator
+                .Send(
+                    new ApplyMyCorrectionCommand(
+                        id,
+                        requestId,
+                        body?.FullName,
+                        body?.PhoneNumber,
+                        body?.TowerWing,
+                        body?.FlatNumber),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (result.NotFound)
+                return NotFound(new { Message = result.Message });
+            if (result.Forbidden)
+                return StatusCode(StatusCodes.Status403Forbidden, new { Message = result.Message });
+            if (!result.Succeeded || result.Request is null)
+                return BadRequest(new { Message = result.Message });
+
+            return Ok(result.Request);
+        }
+
+        /// <summary>
+        /// Current erase / data-rights request for this resident (if any).
+        /// </summary>
+        [HttpGet("{id:guid}/erasure-requests/current")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(DataSubjectErasureRequestDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> GetCurrentErasureRequest(Guid id, CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var current = await _mediator
+                .Send(new GetMyErasureRequestQuery(id), cancellationToken)
+                .ConfigureAwait(false);
+            if (current is null)
+                return NoContent();
+
+            return Ok(current);
+        }
+
+        /// <summary>
+        /// Resident-confirmed erase request. May await society approval or soft-erase immediately.
+        /// </summary>
+        [HttpPost("{id:guid}/erasure-requests")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(DataSubjectErasureRequestDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> CreateErasureRequest(
+            Guid id,
+            [FromBody] CreateErasureRequestDto body,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(body);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var token = ReadBearerToken();
+            var result = await _mediator
+                .Send(new CreateErasureRequestCommand(id, body.Confirmed, token), cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.Succeeded || result.Request is null)
+                return BadRequest(new { Message = result.Message, request = result.Request });
+
+            return Ok(result.Request);
+        }
+
         [HttpGet("{id:guid}/packages")]
         [MapToApiVersion(ApiVersions.V2)]
         [ProducesResponseType(typeof(List<ResidentPackageDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult> GetPackages(Guid id)
+        public async Task<ActionResult> GetPackages(Guid id, CancellationToken cancellationToken)
         {
-            var packages = await _mediator.Send(new GetResidentPackagesQuery(id)).ConfigureAwait(false);
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            var packages = await _mediator.Send(new GetResidentPackagesQuery(id), cancellationToken)
+                .ConfigureAwait(false);
             if (packages == null)
                 return NotFound();
 
             return Ok(packages);
+        }
+
+        /// <summary>
+        /// Packages due in the resident's current daily collection reminder (society reminder time + timezone).
+        /// </summary>
+        [HttpGet("{id:guid}/overdue-reminders")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(ResidentDueOverdueRemindersDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+        public async Task<ActionResult> GetDueOverdueReminders(
+            Guid id,
+            CancellationToken cancellationToken)
+        {
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            try
+            {
+                var due = await _mediator.Send(
+                    new GetResidentDueOverdueRemindersQuery(id),
+                    cancellationToken).ConfigureAwait(false);
+                return Ok(due);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogDueRemindersFailed(_logger, id, ex);
+                return StatusCode(
+                    StatusCodes.Status503ServiceUnavailable,
+                    new { Message = "Collection reminders are temporarily unavailable." });
+            }
+        }
+
+        [HttpPost("{id:guid}/overdue-reminder-dismissals")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(IReadOnlyList<ResidentOverdueReminderDismissalDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult> SaveOverdueReminderDismissals(
+            Guid id,
+            [FromBody] SaveResidentOverdueReminderDismissalsRequest request,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            if (request.PackageIds is null || request.PackageIds.Count > 500)
+                return BadRequest(new { Message = "No more than 500 packages can be dismissed at once." });
+
+            var (authorized, error) = await TryGetResidentSessionAsync(id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!authorized)
+                return error!;
+
+            try
+            {
+                var dismissals = await _mediator.Send(
+                    new SaveResidentOverdueReminderDismissalsCommand(id, request.PackageIds),
+                    cancellationToken).ConfigureAwait(false);
+                return Ok(dismissals);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogDismissRemindersFailed(_logger, id, ex);
+                return StatusCode(
+                    StatusCodes.Status503ServiceUnavailable,
+                    new { Message = "Collection reminder could not be saved." });
+            }
         }
 
         /// <summary>
@@ -426,5 +742,67 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
             }
         }
 
+        private async Task<(bool Authorized, ActionResult? Error)> TryGetResidentSessionAsync(
+            Guid residentId,
+            CancellationToken cancellationToken)
+        {
+            var authorization = Request.Headers.Authorization.ToString();
+            var token = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization["Bearer ".Length..].Trim()
+                : null;
+            if (string.IsNullOrWhiteSpace(token))
+                return (false, Unauthorized(new { Message = "Resident sign-in required." }));
+
+            ResidentSession? session;
+            try
+            {
+                session = await _residentSessions.GetSessionAsync(token, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogResidentSessionLookupFailed(_logger, residentId, ex);
+                return _authOptions.AllowLegacyResidentSessions
+                    ? (true, null)
+                    : (false, StatusCode(
+                        StatusCodes.Status503ServiceUnavailable,
+                        new { Message = "Resident sign-in could not be verified." }));
+            }
+
+            if (session is not null)
+                return session.ResidentId == residentId
+                    ? (true, null)
+                    : (false, StatusCode(StatusCodes.Status403Forbidden, new { Message = "This session belongs to another resident." }));
+
+            // Soft erase sets a revoke fence — do not recreate a legacy session for that resident.
+            if (await _residentSessions.IsRevokedAsync(residentId, cancellationToken).ConfigureAwait(false))
+                return (false, Unauthorized(new { Message = "This account was erased. Please sign in again." }));
+
+            if (!_authOptions.AllowLegacyResidentSessions)
+                return (false, Unauthorized(new { Message = "Resident sign-in required." }));
+
+            LogLegacyResidentSession(_logger, residentId, null);
+            try
+            {
+                await _residentSessions.SetSessionAsync(
+                    token,
+                    new ResidentSession(residentId),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogResidentSessionLookupFailed(_logger, residentId, ex);
+            }
+
+            return (true, null);
+        }
+
+        private string? ReadBearerToken()
+        {
+            var authorization = Request.Headers.Authorization.ToString();
+            return authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization["Bearer ".Length..].Trim()
+                : null;
+        }
     }
 }

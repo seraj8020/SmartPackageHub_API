@@ -1,7 +1,9 @@
 using HubManagement.Core.Hubs.Entities;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.PackageHub.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class PackageDetailsDto
     {
         public Guid Id { get; set; }

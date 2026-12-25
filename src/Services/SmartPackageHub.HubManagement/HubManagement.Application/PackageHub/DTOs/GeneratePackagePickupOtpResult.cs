@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.PackageHub.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class GeneratePackagePickupOtpResult
     {
         public bool Found { get; init; }

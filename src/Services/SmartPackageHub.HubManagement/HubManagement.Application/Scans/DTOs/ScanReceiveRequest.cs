@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Scans.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class ScanReceiveRequest
     {
         public string? Vendor { get; set; }

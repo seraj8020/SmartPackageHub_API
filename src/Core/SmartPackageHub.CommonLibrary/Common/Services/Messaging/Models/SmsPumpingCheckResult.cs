@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.Common.Services.Messaging.Models
 {
@@ -6,5 +7,6 @@ namespace SmartPackageHub.Common.Services.Messaging.Models
     /// </summary>
     /// <param name="Allowed"></param>
     /// <param name="Reason"></param>
+    [ExcludeFromCodeCoverage]
     public sealed record SmsPumpingCheckResult(bool Allowed, string? Reason);
 }

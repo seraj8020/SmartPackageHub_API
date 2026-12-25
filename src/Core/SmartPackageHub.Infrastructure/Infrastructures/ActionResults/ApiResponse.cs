@@ -1,4 +1,4 @@
-﻿
+
 namespace SmartPackageHub.Infrastructures.ActionResults
 {
     public class ApiResponse

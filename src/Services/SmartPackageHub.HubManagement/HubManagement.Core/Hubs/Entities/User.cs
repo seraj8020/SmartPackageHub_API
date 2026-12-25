@@ -97,6 +97,19 @@ namespace HubManagement.Core.Hubs.Entities
             Status = status.Trim();
         }
 
+        /// <summary>
+        /// Soft erase linked login identity so the mobile number can be re-registered.
+        /// </summary>
+        public void ApplySoftErasure(Guid erasureRequestId)
+        {
+            var token = erasureRequestId.ToString("N")[..8];
+            Username = $"erased-{token}";
+            ContactInfo = ContactInfo.Create($"erased-{token}@resident.smartpackagehub.local");
+            PhoneNumber = null;
+            PasswordHash = null;
+            Status = "Erased";
+        }
+
         private static string? NormalizePhone(string? phoneNumber)
         {
             if (string.IsNullOrWhiteSpace(phoneNumber))

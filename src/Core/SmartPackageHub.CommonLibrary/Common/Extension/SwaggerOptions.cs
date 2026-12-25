@@ -1,5 +1,8 @@
-﻿namespace SmartPackageHub.Common.Extension
+using System.Diagnostics.CodeAnalysis;
+
+namespace SmartPackageHub.Common.Extension
 {
+    [ExcludeFromCodeCoverage]
     public class SwaggerOptions
     {
         public bool Enabled { get; set; }

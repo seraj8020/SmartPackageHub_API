@@ -1,4 +1,4 @@
-﻿using HubManagement.Core.Hubs.ValueObjects;
+using HubManagement.Core.Hubs.ValueObjects;
 using SmartPackageHub.Domains.Abstractions.Entities;
 
 namespace HubManagement.Core.Hubs.Entities
@@ -28,6 +28,10 @@ namespace HubManagement.Core.Hubs.Entities
             return guestAccess;
         }
 
-
+        public void ScrubForErasure()
+        {
+            GuestName = "REDACTED";
+            PhoneNo = null;
+        }
     }
 }

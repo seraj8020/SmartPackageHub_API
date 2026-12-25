@@ -1,4 +1,4 @@
-﻿using SmartPackageHub.Domains.Abstractions.ValueObjects;
+using SmartPackageHub.Domains.Abstractions.ValueObjects;
 using System.Text.RegularExpressions;
 
 namespace HubManagement.Core.Hubs.ValueObjects

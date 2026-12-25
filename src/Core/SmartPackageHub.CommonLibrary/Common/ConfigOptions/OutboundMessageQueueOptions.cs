@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.ConfigOptions
 {
+    [ExcludeFromCodeCoverage]
     public sealed class OutboundMessageQueueOptions
     {
         public const string SectionName = "OutboundMessageQueue";

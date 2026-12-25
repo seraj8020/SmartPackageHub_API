@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.DeliverySlots.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class SocietyDeliverySlotWindowsCommandResult
     {
         public bool Found { get; init; }

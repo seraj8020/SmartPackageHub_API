@@ -1,5 +1,7 @@
 # Deploy Smart Package Hub to Google Cloud (QA)
 
+**Production config todo list (all settings):** [prod-deploy-checklist.md](./prod-deploy-checklist.md)
+
 Target: one **Compute Engine** VM running Docker Compose for API (+ Postgres/Redis) and UI.
 GitHub Actions SSHs in and runs `docker compose up -d --build` when secrets are present.
 
@@ -114,6 +116,7 @@ VPC firewall (or VM tags) should allow:
 - `tcp:22` from GitHub Actions (or your IP + known CI ranges; tighten later)
 - `tcp:80` / `tcp:443` if using Caddy
 - Or `tcp:5000` / `tcp:8088` for direct host-port access during smoke tests
+- Do **not** open Seq ports `8081` or `5341` on the VPC firewall. Compose binds them to `127.0.0.1`. Open the Seq UI with `ssh -L 8081:127.0.0.1:8081 user@vm`.
 
 ## 7. Parcel photos on Google Cloud Storage
 

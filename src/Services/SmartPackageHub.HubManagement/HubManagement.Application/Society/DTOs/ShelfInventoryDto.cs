@@ -1,6 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Societies.DTOs
 {
-    /// <summary>Current Shelved + ReturnShelved occupancy for one physical shelf (excludes Dispatched / Delivered).</summary>
+    /// <summary>
+    /// Shelf occupancy. Default: Shelved + ReturnShelved.
+    /// With IncludeDispatchedReserved: also Dispatched packages that still reference the shelf.
+    /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ShelfInventoryDto
     {
         public Guid Id { get; set; }
@@ -12,6 +18,7 @@ namespace HubManagement.Application.Societies.DTOs
         public int PackageCount { get; set; }
         public bool IsFull { get; set; }
         public bool IsColdStorage { get; set; }
+        public bool IsReturnShelf { get; set; }
         public IReadOnlyList<ShelfInventoryPackageDto> Packages { get; init; } = Array.Empty<ShelfInventoryPackageDto>();
     }
     

@@ -1,4 +1,4 @@
-﻿using SmartPackageHub.Domains.Abstractions.Entities;
+using SmartPackageHub.Domains.Abstractions.Entities;
 
 namespace HubManagement.Core.Hubs.Entities
 {

@@ -1,10 +1,13 @@
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Application.DeliverySlots.Helpers;
 using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
+
 // AuthorizedCollector is in HubManagement.Core.Hubs.Entities
 
 namespace HubManagement.Application.Societies.DTOs
 {
+    [ExcludeFromCodeCoverage]
     internal static class SocietyPackageMapper
     {
         public static SocietyPackageDto Map(

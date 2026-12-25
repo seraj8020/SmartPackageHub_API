@@ -33,7 +33,8 @@ services:
   redis:
     image: redis:7-alpine
     container_name: sph-redis
-    command: redis-server --requirepass ${REDIS_PASSWORD:-CHANGE_ME}
+    # AOF (fsync every second) so a crash loses at most ~1s of resident/staff sessions.
+    command: redis-server --requirepass ${REDIS_PASSWORD:-CHANGE_ME} --appendonly yes --appendfsync everysec
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-CHANGE_ME}
     ports:
@@ -60,12 +61,11 @@ services:
     volumes:
       - ./docker_data/seq:/data
     ports:
-      - "${SEQ_UI_PORT:-8081}:80"
-      - "${SEQ_INGEST_PORT:-5341}:5341"
+      # Loopback only. Operators open Seq through an SSH tunnel, not a public port.
+      - "127.0.0.1:${SEQ_UI_PORT:-8081}:80"
+      - "127.0.0.1:${SEQ_INGEST_PORT:-5341}:5341"
     networks:
       - sph-net
-    profiles:
-      - logging
 
   api:
     build:
@@ -93,6 +93,10 @@ services:
       ParcelPhotoStorage__Provider: ${ParcelPhotoStorage__Provider:-Local}
       ParcelPhotoStorage__Bucket: ${ParcelPhotoStorage__Bucket:-}
       ParcelPhotoStorage__ObjectPrefix: ${ParcelPhotoStorage__ObjectPrefix:-}
+      Serilog__WriteTo__1__Args__serverUrl: http://seq:5341
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://seq:5341/ingest/otlp/v1/traces
+      OpsJobAlerts__AlertEmail: ${OpsJobAlerts__AlertEmail:-}
+      OpsJobAlerts__AlertWebhookUrl: ${OpsJobAlerts__AlertWebhookUrl:-}
     ports:
       - "${API_HOST_PORT:-5000}:8080"
     volumes:
@@ -103,6 +107,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      seq:
+        condition: service_started
     networks:
       - sph-net
     healthcheck:
@@ -111,6 +117,25 @@ services:
       timeout: 5s
       retries: 5
       start_period: 25s
+
+  # Watches /healthz from outside the API process and logs OPS ALERT if it stays down.
+  ops-watch:
+    image: curlimages/curl:8.11.1
+    container_name: sph-ops-watch
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      API_HEALTH_URL: http://api:8080/healthz
+      OPS_ALERT_WEBHOOK: ${OpsJobAlerts__AlertWebhookUrl:-}
+      HEALTH_FAIL_THRESHOLD: "3"
+      HEALTH_POLL_SECONDS: "30"
+    volumes:
+      - ./scripts/ops-watch.sh:/ops-watch.sh:ro
+    entrypoint: ["/bin/sh", "/ops-watch.sh"]
+    networks:
+      - sph-net
 
   # Optional local DB UI — enable with: docker compose --profile tools up -d
   pgadmin:

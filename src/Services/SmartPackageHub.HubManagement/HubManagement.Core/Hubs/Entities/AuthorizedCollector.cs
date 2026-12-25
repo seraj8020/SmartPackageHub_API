@@ -90,5 +90,13 @@ namespace HubManagement.Core.Hubs.Entities
             IsActive = false;
             RevokedAtUtc = DateTime.UtcNow;
         }
+
+        public void ScrubForErasure()
+        {
+            CollectorName = "REDACTED";
+            CollectorPhone = null;
+            Note = null;
+            Revoke();
+        }
     }
 }

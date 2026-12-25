@@ -1,6 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.Analytics.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed record RecentActivityItemDto(
        DateTime OccurredAtUtc,
        string Kind,

@@ -31,9 +31,11 @@ namespace HubManagement.Application.Returns.Services
                 CourierPickupAwb = entity.CourierPickupAwb,
                 ClosedAtUtc = entity.ClosedAtUtc,
                 PkgNumber = package?.PkgNumber,
+                IsColdStorage = package?.IsColdStorage ?? false,
                 CourierPartner = package?.CourierPartner,
                 CourierAwb = package?.CourierAwb,
                 ResidentName = resident?.FullName,
+                TowerWing = resident?.TowerWing,
                 Unit = FormatUnit(resident),
                 Photos = (photos ?? entity.Images)
                     .OrderBy(p => p.SortOrder)

@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.DeliverySlots.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class ReplaceSocietyDeliverySlotWindowsRequest
     {
         // Setter required so System.Text.Json reliably binds admin PUT bodies.

@@ -40,6 +40,12 @@ jobs:
       - name: Build
         run: dotnet build "$API_PROJECT" --configuration Release --no-restore
 
+      - name: Unit tests
+        run: bash scripts/run-tests.sh unit
+
+      - name: Integration tests
+        run: bash scripts/run-tests.sh integration
+
       # Publish without --no-build so the CI runner always emits a full publish folder.
       - name: Publish
         run: dotnet publish "$API_PROJECT" --configuration Release -o publish

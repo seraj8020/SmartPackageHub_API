@@ -1,3 +1,4 @@
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.Models;
 using Microsoft.Extensions.Logging;
@@ -19,18 +20,21 @@ namespace HubManagement.Application.HubResidents.Commands
         private readonly IRepository<Package> _packages;
         private readonly IRepository<AuthorizedCollector> _collectors;
         private readonly ILogger<AuthorizePackageCollectorCommandHandler> _logger;
+        private readonly SensitiveAuditWriter _audit;
 
         public AuthorizePackageCollectorCommandHandler(
             IRepository<Resident> residents,
             IRepository<Package> packages,
             IRepository<AuthorizedCollector> collectors,
             ILogger<AuthorizePackageCollectorCommandHandler> logger,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _residents = residents;
             _packages = packages;
             _collectors = collectors;
             _logger = logger;
+            _audit = audit;
         }
 
         protected override async Task<Guid> HandleAsync(AuthorizePackageCollectorCommand request)
@@ -60,6 +64,13 @@ namespace HubManagement.Application.HubResidents.Commands
             {
                 row.Revoke();
                 _collectors.Update(row);
+                _audit.Stage(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(AuthorizedCollector),
+                    row.Id,
+                    SensitiveAuditActions.CollectorRevoked,
+                    new { packageId = package.Id, reason = "replaced" });
             }
 
             var expires = request.ExpiresAtUtc ?? DateTime.UtcNow.AddDays(7);
@@ -73,6 +84,13 @@ namespace HubManagement.Application.HubResidents.Commands
                 expires);
 
             _collectors.Insert(created);
+            _audit.Stage(
+                package.SocietyId,
+                resident.UserId,
+                nameof(AuthorizedCollector),
+                created.Id,
+                SensitiveAuditActions.CollectorAdded,
+                new { packageId = package.Id, collectorName = created.CollectorName });
             await UnitOfWork!.CommitAsync().ConfigureAwait(false);
             LogAuthorized(_logger, created.Id, package.Id, null);
             return created.Id;

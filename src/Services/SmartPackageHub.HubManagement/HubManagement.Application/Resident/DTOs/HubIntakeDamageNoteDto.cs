@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
     /// <summary>
     /// Hub intake damage details for a single package. Loaded only on detail/refresh — never on list/history.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class HubIntakeDamageNoteDto
     {
         public string? DamageNote { get; set; }

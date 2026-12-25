@@ -1,4 +1,5 @@
 using AutoMapper;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
@@ -15,18 +16,21 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<Package> _packages;
         private readonly IRepository<PackageIntake> _intakes;
         private readonly IParcelPhotoStore _photos;
+        private readonly SensitiveAuditWriter _audit;
 
         public GetResidentDamagePhotoUrlQueryHandler(
             IMapper mapper,
             IRepository<Resident> residents,
             IRepository<Package> packages,
             IRepository<PackageIntake> intakes,
-            IParcelPhotoStore photos) : base(mapper)
+            IParcelPhotoStore photos,
+            SensitiveAuditWriter audit) : base(mapper)
         {
             _residents = residents;
             _packages = packages;
             _intakes = intakes;
             _photos = photos;
+            _audit = audit;
         }
 
         protected override async Task<DamagePhotoUrlDto?> HandleAsync(GetResidentDamagePhotoUrlQuery request)
@@ -56,6 +60,18 @@ namespace HubManagement.Application.HubResidents.Queries
                     resident.Id,
                     package.Id,
                     intake.DamageImagePath).ConfigureAwait(false);
+
+            if (url is not null)
+            {
+                await _audit.WriteAsync(
+                    package.SocietyId,
+                    resident.UserId,
+                    nameof(Package),
+                    package.Id,
+                    SensitiveAuditActions.PhotoSignedUrlIssued,
+                    new { kind = "damage", signed = expires is not null },
+                    CancellationToken.None).ConfigureAwait(false);
+            }
 
             return new DamagePhotoUrlDto
             {

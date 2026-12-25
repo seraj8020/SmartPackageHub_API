@@ -102,7 +102,7 @@ namespace HubManagement.Application.Returns.Commands
                 packageReturn.Id,
                 "ReturnShelved",
                 DateTime.UtcNow,
-                $"{{\"shelfCode\":\"{shelf.Code}\",\"packageId\":\"{package.Id}\"}}"));
+                $"{{\"shelfCode\":\"{shelf.Code}\",\"packageId\":\"{package.Id}\",\"reason\":\"{packageReturn.Reason}\"}}"));
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
             LogShelved(_logger, shelf.Code, packageReturn.Id, null);
@@ -110,7 +110,7 @@ namespace HubManagement.Application.Returns.Commands
             var resident = await _residents.GetByIdAsync(packageReturn.ResidentId).ConfigureAwait(false);
             var photos = _images.FetchMulti(i => i.ReturnId == packageReturn.Id, noTracking: true).ToList();
             var message = resolved.WasSuggested
-                ? $"Requested slot was unavailable. Return shelved at {shelf.Code}."
+                ? $"Requested return slot was unavailable. Return shelved at {shelf.Code}."
                 : $"Return shelved at {shelf.Code}.";
 
             return PackageReturnCommandResult.Ok(
@@ -125,11 +125,19 @@ namespace HubManagement.Application.Returns.Commands
         {
             var requestedCode = IntakeText.Clean(requestedShelfCode, 50);
             var societyShelves = _shelves.FetchMulti(s => s.SocietyId == societyId).ToList();
+            var returnShelves = societyShelves.Where(s => s.IsReturnShelf).ToList();
             var shelf = requestedCode is null
                 ? null
                 : societyShelves.FirstOrDefault(s =>
                     string.Equals(s.Code, requestedCode, StringComparison.OrdinalIgnoreCase));
             var wasSuggested = shelf is null;
+
+            if (shelf is not null && !shelf.IsReturnShelf)
+            {
+                return (null, false,
+                    $"Slot {shelf.Code} is an intake shelf. Assign a dedicated return shelf instead.",
+                    false);
+            }
 
             if (shelf is not null &&
                 !shelf.IsColdStorage &&
@@ -147,31 +155,33 @@ namespace HubManagement.Application.Returns.Commands
             {
                 wasSuggested = true;
                 shelf = ShelfSuggester.Suggest(
-                    societyShelves,
+                    returnShelves,
                     societyPackages,
                     package.SocietyId,
                     package.IsColdStorage,
-                    package.TowerWing);
+                    package.TowerWing,
+                    forReturnShelf: true);
             }
 
             shelf ??= ShelfSuggester.Suggest(
-                societyShelves,
+                returnShelves,
                 societyPackages,
                 package.SocietyId,
                 package.IsColdStorage,
-                package.TowerWing);
+                package.TowerWing,
+                forReturnShelf: true);
 
             if (shelf is not null && ShelfOccupancy.IsFull(shelf, societyPackages))
             {
                 return (null, wasSuggested,
-                    "No free shelf slots are available. Add slots (e.g. A-12-3) or free a reserved slot.",
+                    "No free return shelf slots are available. Add return slots (same coding as intake) or free a reserved slot.",
                     true);
             }
 
             if (shelf is null)
             {
                 return (null, wasSuggested,
-                    "No shelf slot is configured for this resident's tower. Return remains received.",
+                    "No return shelf is configured for this resident's tower. Add return racks in Admin → Shelves (purpose: Return).",
                     false);
             }
 

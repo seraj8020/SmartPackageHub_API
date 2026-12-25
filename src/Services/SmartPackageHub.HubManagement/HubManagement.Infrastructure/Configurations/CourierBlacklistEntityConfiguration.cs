@@ -1,9 +1,11 @@
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
 {
+    [ExcludeFromCodeCoverage]
     internal sealed class CourierBlacklistEntityConfiguration : IEntityTypeConfiguration<CourierBlacklist>
     {
         public void Configure(EntityTypeBuilder<CourierBlacklist> builder)

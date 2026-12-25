@@ -88,5 +88,17 @@ namespace HubManagement.Core.Hubs.Entities
             if (!string.IsNullOrWhiteSpace(notes))
                 Notes = notes.Trim();
         }
+
+        public void ScrubForRetention()
+        {
+            Notes = "REDACTED";
+            OtpLogId = null;
+        }
+
+        /// <summary>Clears OTP FK so the OtpLog row can be purged without touching notes.</summary>
+        public void ClearOtpLogLink()
+        {
+            OtpLogId = null;
+        }
     }
 }

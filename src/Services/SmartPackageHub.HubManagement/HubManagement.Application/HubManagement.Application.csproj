@@ -27,6 +27,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="HubManagement.Application.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\Core\SmartPackageHub.Application\Applications\Applications.csproj" />
     <ProjectReference Include="..\..\..\Core\SmartPackageHub.CommonLibrary\Common\Common.csproj" />
     <ProjectReference Include="..\HubManagement.Infrastructure\HubManagement.Infrastructure.csproj" />

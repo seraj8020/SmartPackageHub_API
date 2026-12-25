@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Support.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class FaqCommandResult
     {
         public bool Found { get; init; } = true;

@@ -5,6 +5,7 @@ namespace HubManagement.Application.PackageHub.Commands
 {
     public sealed record ReShelveAfterFailedDeliveryCommand(
         Guid PackageId,
-        IReadOnlyList<Guid> StaffSocietyIds)
+        IReadOnlyList<Guid> StaffSocietyIds,
+        ReShelveAfterFailedDeliveryRequest? Request = null)
         : ICreateCommand<PackageCommandResult>;
 }

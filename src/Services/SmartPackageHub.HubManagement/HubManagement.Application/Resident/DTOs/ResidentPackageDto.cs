@@ -1,8 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.HubResidents.DTOs
 {
     /// <summary>
     /// Lean inbox / slot list payload for the resident app.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ResidentPackageDto
     {
         public Guid Id { get; set; }
@@ -10,6 +13,7 @@ namespace HubManagement.Application.HubResidents.DTOs
         /// <summary>Courier AWB / airway bill when captured at intake.</summary>
         public string? CourierAwb { get; set; }
         public DateTime ReceivedAt { get; set; }
+        public DateTime? ShelfAssignedAtUtc { get; set; }
         public string? Courier { get; set; }
         public string? Category { get; set; }
         public double Weight { get; set; }
@@ -45,5 +49,10 @@ namespace HubManagement.Application.HubResidents.DTOs
         public string? ShelfAisle { get; set; }
         public int? ShelfTier { get; set; }
         public bool IsColdStorage { get; set; }
+
+        /// <summary>True when a shelved package has waited longer than the society overdue threshold (default 24h from shelf time).</summary>
+        public bool IsOverdue { get; set; }
+        public int HeldHours { get; set; }
+        public int OverdueDays { get; set; }
     }
 }

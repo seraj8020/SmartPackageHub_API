@@ -1,4 +1,4 @@
-﻿namespace SmartPackageHub.Domains.Abstractions.Guards
+namespace SmartPackageHub.Domains.Abstractions.Guards
 {
     /// <summary>
     /// An entry point to a set of Guard Clauses defined as extension methods on IGuardClause.

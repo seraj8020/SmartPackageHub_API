@@ -86,8 +86,33 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 result.TowerWing,
                 result.FlatNumber,
                 result.Role,
+                result.ConsentRequired,
                 Message = result.Message
             });
+        }
+
+        /// <summary>
+        /// Resident sign-out: ends the server session for the bearer token. Idempotent.
+        /// </summary>
+        [HttpPost("resident/logout")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<ActionResult> LogoutResident(
+            [FromServices] ResidentSessionStore residentSessions,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(residentSessions);
+            var authorization = Request.Headers.Authorization.ToString();
+            var token = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization["Bearer ".Length..].Trim()
+                : null;
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                await residentSessions.RemoveSessionAsync(token, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return NoContent();
         }
 
         /// <summary>
@@ -150,6 +175,35 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 role = session.Role,
                 societyIds = session.SocietyIds,
             });
+        }
+
+        /// <summary>
+        /// Lightweight resident session probe for mobile cold-start.
+        /// Returns 401 when Redis session is gone or soft-erased (revoked).
+        /// </summary>
+        [HttpGet("resident/session")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<ActionResult> GetResidentSessionProbe(
+            [FromServices] ResidentSessionStore residentSessions,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(residentSessions);
+            var authorization = Request.Headers.Authorization.ToString();
+            var token = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization["Bearer ".Length..].Trim()
+                : null;
+            if (string.IsNullOrWhiteSpace(token))
+                return Unauthorized(new { Message = "Resident sign-in required." });
+
+            var session = await residentSessions
+                .GetSessionAsync(token, cancellationToken)
+                .ConfigureAwait(false);
+            if (session is null)
+                return Unauthorized(new { Message = "Resident sign-in required." });
+
+            return Ok(new { residentId = session.ResidentId });
         }
 
         /// <summary>

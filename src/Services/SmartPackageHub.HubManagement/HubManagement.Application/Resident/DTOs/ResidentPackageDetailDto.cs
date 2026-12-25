@@ -1,15 +1,18 @@
 using HubManagement.Application.DeliverySlots.DTOs;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.HubResidents.DTOs
 {
     /// <summary>
     /// Full resident package payload. Hub intake damage and resident return request are separate optional sections.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ResidentPackageDetailDto
     {
         public Guid Id { get; set; }
         public string TrackingNumber { get; set; } = string.Empty;
         public DateTime ReceivedAt { get; set; }
+        public DateTime? ShelfAssignedAtUtc { get; set; }
         public string? Courier { get; set; }
         public string? Category { get; set; }
         public double Weight { get; set; }
@@ -40,6 +43,11 @@ namespace HubManagement.Application.HubResidents.DTOs
         public string? ShelfAisle { get; set; }
         public int? ShelfTier { get; set; }
         public bool IsColdStorage { get; set; }
+
+        /// <summary>True when a shelved package has waited longer than the society overdue threshold (default 24h from shelf time).</summary>
+        public bool IsOverdue { get; set; }
+        public int HeldHours { get; set; }
+        public int OverdueDays { get; set; }
 
         /// <summary>Arrival parcel photo from hub intake (all packages when captured).</summary>
         public HubArrivalPhotoDto? HubArrivalPhoto { get; set; }

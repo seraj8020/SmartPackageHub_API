@@ -1,6 +1,8 @@
-﻿
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Domains.Abstractions.Models
 {
+    [ExcludeFromCodeCoverage]
     public record class AddressData
     {
         public string street { get; set; } = string.Empty;

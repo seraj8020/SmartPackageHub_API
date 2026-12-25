@@ -1,7 +1,9 @@
 using HubManagement.Core.Hubs.Entities;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.Societies.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class SocietyDetailsDto
     {
         public Guid Id { get; set; }
@@ -15,6 +17,17 @@ namespace HubManagement.Application.Societies.DTOs
         public string? ContactEmail { get; set; }
         public string? Phone { get; set; }
         public DateTime? OnboardedAtUtc { get; set; }
+        public int DeliveredPackageRetentionMonths { get; set; } = 24;
+        public string DeliveredPackagePostRetentionAction { get; set; } = "Anonymise";
+        public DateTime? OffboardedAtUtc { get; set; }
+        public int OffboardCoolOffDays { get; set; } = 60;
+        public Guid? ExportPackId { get; set; }
+        public DateTime? ExportGeneratedAtUtc { get; set; }
+        public DateTime? CoolOffStartedAtUtc { get; set; }
+        public DateTime? CoolOffEndsAtUtc { get; set; }
+        public DateTime? WipedAtUtc { get; set; }
+        public string OffboardPhase { get; set; } = "Live";
+        public bool IsAccessBlocked { get; set; }
 
         public static SocietyDetailsDto From(Society society)
         {
@@ -37,7 +50,18 @@ namespace HubManagement.Application.Societies.DTOs
                 Address = string.Join(", ", new[] { street, city, state, zipCode, country }.Where(part => !string.IsNullOrWhiteSpace(part))),
                 ContactEmail = society.ContactEmail,
                 Phone = society.Phone,
-                OnboardedAtUtc = society.OnboardedAtUtc
+                OnboardedAtUtc = society.OnboardedAtUtc,
+                DeliveredPackageRetentionMonths = society.DeliveredPackageRetentionMonths,
+                DeliveredPackagePostRetentionAction = society.DeliveredPackagePostRetentionAction,
+                OffboardedAtUtc = society.OffboardedAtUtc,
+                OffboardCoolOffDays = society.OffboardCoolOffDays,
+                ExportPackId = society.ExportPackId,
+                ExportGeneratedAtUtc = society.ExportGeneratedAtUtc,
+                CoolOffStartedAtUtc = society.CoolOffStartedAtUtc,
+                CoolOffEndsAtUtc = society.CoolOffEndsAtUtc,
+                WipedAtUtc = society.WipedAtUtc,
+                OffboardPhase = society.OffboardPhase,
+                IsAccessBlocked = society.IsAccessBlocked,
             };
         }
     }

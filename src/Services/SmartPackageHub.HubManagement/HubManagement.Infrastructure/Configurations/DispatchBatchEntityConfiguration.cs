@@ -2,9 +2,11 @@ using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
 {
+    [ExcludeFromCodeCoverage]
     internal sealed class DispatchBatchEntityConfiguration : IEntityTypeConfiguration<DispatchBatch>
     {
         public void Configure(EntityTypeBuilder<DispatchBatch> builder)

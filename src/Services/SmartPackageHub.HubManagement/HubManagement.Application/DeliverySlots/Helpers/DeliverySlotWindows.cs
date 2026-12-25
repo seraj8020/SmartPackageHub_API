@@ -3,6 +3,11 @@ namespace HubManagement.Application.DeliverySlots.Helpers
     internal static class DeliverySlotWindows
     {
         public const int FallbackCapacityPerWindow = 5;
+        /// <summary>
+        /// Max resident door bookings per package (first schedule + reschedules).
+        /// System default windows do not count.
+        /// </summary>
+        public const int MaxResidentBookingsPerPackage = 3;
         public const string StatusBooked = "booked";
         public const string StatusDefault = "default";
         public const string StatusCancelled = "cancelled";

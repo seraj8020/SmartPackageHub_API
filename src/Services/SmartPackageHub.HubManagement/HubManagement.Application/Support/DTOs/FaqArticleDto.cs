@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Support.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class FaqArticleDto
     {
         public Guid Id { get; set; }

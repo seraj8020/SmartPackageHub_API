@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Auth.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed record ResidentLoginResult(
         bool Succeeded,
         bool NotFound,
@@ -11,5 +14,6 @@ namespace HubManagement.Application.Auth.DTOs
         string? TowerWing,
         string? FlatNumber,
         string Role,
-        string Message);
+        string Message,
+        bool ConsentRequired = false);
 }

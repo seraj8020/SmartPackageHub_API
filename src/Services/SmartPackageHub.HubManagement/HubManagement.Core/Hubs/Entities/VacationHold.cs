@@ -1,4 +1,5 @@
 using SmartPackageHub.Domains.Abstractions.Entities;
+
 namespace HubManagement.Core.Hubs.Entities
 {
     public sealed class VacationHold : EntityBase

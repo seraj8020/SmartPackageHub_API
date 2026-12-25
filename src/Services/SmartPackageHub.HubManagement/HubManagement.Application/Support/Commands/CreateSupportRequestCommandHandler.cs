@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HubManagement.Application.Support.DTOs;
-using HubManagement.Application.Support.Queries;
+using HubManagement.Application.Support.Services;
 using HubManagement.Core.Hubs.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,6 +25,7 @@ namespace HubManagement.Application.Support.Commands
         private readonly IRepository<Society> _societies;
         private readonly IRepository<AuditLog> _auditLogs;
         private readonly ResidentSupportOptions _options;
+        private readonly SupportTicketSlaService _sla;
         private readonly ILogger<CreateSupportRequestCommandHandler> _logger;
 
         public CreateSupportRequestCommandHandler(
@@ -33,6 +34,7 @@ namespace HubManagement.Application.Support.Commands
             IRepository<Society> societies,
             IRepository<AuditLog> auditLogs,
             IOptions<ResidentSupportOptions> options,
+            SupportTicketSlaService sla,
             ILogger<CreateSupportRequestCommandHandler> logger,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
@@ -42,6 +44,7 @@ namespace HubManagement.Application.Support.Commands
             _societies = societies;
             _auditLogs = auditLogs;
             _options = options.Value;
+            _sla = sla;
             _logger = logger;
         }
 
@@ -85,6 +88,7 @@ namespace HubManagement.Application.Support.Commands
                 return SupportCommandResult.Fail(ex.Message);
             }
 
+            await _sla.ApplyAsync(row, society).ConfigureAwait(false);
             _requests.Insert(row);
             _auditLogs.Insert(AuditLog.Create(
                 resident.SocietyId,
@@ -99,6 +103,10 @@ namespace HubManagement.Application.Support.Commands
                     subject = row.Subject,
                     category = row.Topic,
                     urgency = row.Urgency,
+                    priority = row.Priority,
+                    slaKind = row.SlaKind,
+                    firstResponseDueAtUtc = row.FirstResponseDueAtUtc,
+                    resolutionDueAtUtc = row.ResolutionDueAtUtc,
                     supportEmail = row.SupportEmail,
                     society = society.Name,
                 })));
@@ -106,8 +114,9 @@ namespace HubManagement.Application.Support.Commands
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
             LogSupportRequested(_logger, row.Id, row.ResidentId, null);
 
+            var linked = await _sla.FindLinkedRightsAsync(row).ConfigureAwait(false);
             return SupportCommandResult.Ok(
-                GetResidentSupportRequestsQueryHandler.Map(row),
+                SupportRequestMapper.ToDto(row, society.TimeZoneId, _sla.RightsSlaDays, linked),
                 "Support request received. Our team will follow up shortly.");
         }
 

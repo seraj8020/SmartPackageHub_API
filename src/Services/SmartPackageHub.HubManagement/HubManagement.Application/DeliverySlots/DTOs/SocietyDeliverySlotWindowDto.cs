@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.DeliverySlots.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class SocietyDeliverySlotWindowDto
     {
         public Guid Id { get; set; }

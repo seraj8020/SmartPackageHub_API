@@ -1,7 +1,9 @@
 using HubManagement.Application.Intake.DTOs;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Application.PackageHub.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class AssignShelfResult
     {
         public bool Found { get; init; }

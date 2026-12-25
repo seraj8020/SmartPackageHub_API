@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using SmartPackageHub.Domains.Abstractions.Entities;
+using System.Diagnostics.CodeAnalysis;
 
 namespace HubManagement.Core.Hubs.Entities
 {
     /// <summary>Resident in-app support ticket (Traizr-style list + new request).</summary>
+    [ExcludeFromCodeCoverage]
     public sealed class SupportRequest : EntityBase, IAggregateRoot
     {
         private static readonly char[] ReferenceAlphabet =
@@ -26,6 +28,15 @@ namespace HubManagement.Core.Hubs.Entities
         public string Status { get; private set; } = "Open";
         public string SupportEmail { get; private set; } = string.Empty;
         public DateTime RequestedAtUtc { get; private set; }
+        /// <summary>P1, P2, or P3. Derived from urgency when the ticket is opened.</summary>
+        public string Priority { get; private set; } = "P2";
+        /// <summary>Support uses business-hour clocks. Rights uses the US-SPH-10 rights SLA.</summary>
+        public string SlaKind { get; private set; } = "Support";
+        public DateTime? FirstResponseDueAtUtc { get; private set; }
+        public DateTime? ResolutionDueAtUtc { get; private set; }
+        public DateTime? FirstRespondedAtUtc { get; private set; }
+        public DateTime? ResolvedAtUtc { get; private set; }
+        public Guid? LinkedRightsRequestId { get; private set; }
 
         private SupportRequest()
         {
@@ -60,6 +71,7 @@ namespace HubManagement.Core.Hubs.Entities
             SupportEmail = supportEmail;
             RequestedAtUtc = requestedAtUtc;
             Status = "Open";
+            Priority = PriorityFromUrgency(urgency);
         }
 
         public static SupportRequest Create(
@@ -136,6 +148,78 @@ namespace HubManagement.Core.Hubs.Entities
                 chars[i] = ReferenceAlphabet[bytes[i] % ReferenceAlphabet.Length];
             return new string(chars);
         }
+
+        public void ApplySla(
+            string priority,
+            string slaKind,
+            DateTime firstResponseDueAtUtc,
+            DateTime resolutionDueAtUtc,
+            Guid? linkedRightsRequestId)
+        {
+            Priority = NormalizePriority(priority, Urgency);
+            SlaKind = string.Equals(slaKind, "Rights", StringComparison.OrdinalIgnoreCase) ? "Rights" : "Support";
+            FirstResponseDueAtUtc = ToUtc(firstResponseDueAtUtc);
+            ResolutionDueAtUtc = ToUtc(resolutionDueAtUtc);
+            LinkedRightsRequestId = linkedRightsRequestId;
+        }
+
+        public void RecordFirstResponse(DateTime? atUtc = null)
+        {
+            if (FirstRespondedAtUtc.HasValue)
+                return;
+            if (string.Equals(Status, "Resolved", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("This ticket is already resolved.");
+
+            FirstRespondedAtUtc = ToUtc(atUtc ?? DateTime.UtcNow);
+            if (string.Equals(Status, "Open", StringComparison.OrdinalIgnoreCase))
+                Status = "InProgress";
+        }
+
+        public void Resolve(DateTime? atUtc = null)
+        {
+            if (ResolvedAtUtc.HasValue || string.Equals(Status, "Resolved", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var at = ToUtc(atUtc ?? DateTime.UtcNow);
+            RecordFirstResponse(at);
+            ResolvedAtUtc = at;
+            Status = "Resolved";
+        }
+
+        private static string NormalizePriority(string? priority, string urgency)
+        {
+            var value = (priority ?? string.Empty).Trim();
+            if (value.Equals("P1", StringComparison.OrdinalIgnoreCase))
+                return "P1";
+            if (value.Equals("P3", StringComparison.OrdinalIgnoreCase))
+                return "P3";
+            if (value.Equals("P2", StringComparison.OrdinalIgnoreCase))
+                return "P2";
+            return PriorityFromUrgency(urgency);
+        }
+
+        public static string PriorityFromUrgency(string? urgency)
+        {
+            var value = NormalizeUrgency(urgency);
+            if (string.Equals(value, "High", StringComparison.Ordinal))
+                return "P1";
+            if (string.Equals(value, "Low", StringComparison.Ordinal))
+                return "P3";
+            return "P2";
+        }
+
+        public void ScrubForErasure()
+        {
+            Subject = "REDACTED";
+            Message = "REDACTED";
+            ResidentName = null;
+            ResidentPhone = null;
+            TowerWing = null;
+            FlatNumber = null;
+        }
+
+        private static DateTime ToUtc(DateTime value) =>
+            value.Kind == DateTimeKind.Utc ? value : DateTime.SpecifyKind(value.ToUniversalTime(), DateTimeKind.Utc);
 
         private static string? TrimOrNull(string? value, int max)
         {

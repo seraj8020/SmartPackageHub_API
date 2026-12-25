@@ -1,4 +1,5 @@
 using System.Globalization;
+using SmartPackageHub.Common.Services.Messaging;
 using SmartPackageHub.Common.Services.Messaging.Abstractions;
 using SmartPackageHub.Common.Services.Messaging.Encoding;
 using SmartPackageHub.Common.Services.Messaging.Guards;
@@ -69,9 +70,11 @@ namespace HubManagement.Application.Intake.Commands
                 return false;
 
             var awaitingCodApproval = package.IsCod && package.CodApprovalStatus == CodApprovalStatus.Pending;
-            var templateName = awaitingCodApproval ? "CodApprovalRequired" : "IntakeReceived";
+            var templateName = awaitingCodApproval ? "CodApprovalRequired" : TransactionalSmsTemplates.ParcelReadyKey;
             var alreadySent = _notifications.GetAll().Any(notification =>
-                notification.PackageId == package.Id && notification.Content.TemplateName == templateName);
+                notification.PackageId == package.Id &&
+                (notification.Content.TemplateName == templateName
+                 || (!awaitingCodApproval && notification.Content.TemplateName == "IntakeReceived")));
             if (alreadySent)
                 return true;
 
@@ -92,22 +95,19 @@ namespace HubManagement.Application.Intake.Commands
             var phone = resident?.PhoneNumber;
             var amount = package.CodAmount?.ToString("0.##", CultureInfo.InvariantCulture) ?? "0";
 
-            // Keep intake SMS GSM-7 (no rupee symbol / fancy dashes) to avoid UCS-2 double billing.
-            var body = awaitingCodApproval
-                ? $"COD package awaiting your approval. " +
-                  $"Courier: {package.CourierPartner ?? "Courier"}. " +
-                  $"AWB: {package.CourierAwb}. " +
-                  $"Amount: Rs {amount}. " +
-                  $"Flat: {unit}. " +
-                  "Approve or reject in the resident app to continue shelving."
-                : $"Package received at Smart Package Hub. " +
-                  $"Courier: {package.CourierPartner ?? "Courier"}. " +
-                  $"AWB: {package.CourierAwb}. " +
-                  $"Flat: {unit}. " +
-                  $"Collect from: {shelfCode ?? "unassigned"}. " +
-                  $"Pickup OTP: {otp ?? "pending"}.";
+            // TRAI/DLT transactional copy only — no promotional suffix.
+            var copy = awaitingCodApproval
+                ? TransactionalSmsTemplates.ServiceAlert(
+                    $"COD package awaiting approval. Courier {package.CourierPartner ?? "Courier"}. Amount Rs {amount}. Flat {unit}",
+                    package.CourierAwb)
+                : TransactionalSmsTemplates.ParcelReady(
+                    package.CourierPartner ?? "Courier",
+                    package.CourierAwb,
+                    unit,
+                    shelfCode ?? "unassigned",
+                    otp ?? "pending");
 
-            body = SmsEncodingHelper.ToGsm7SafeOtpMessage(body);
+            var body = copy.Body;
 
             if (resident == null)
             {

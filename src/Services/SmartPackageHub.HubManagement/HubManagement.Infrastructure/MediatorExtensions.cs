@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using SmartPackageHub.Domains.Abstractions.DomainEvents;
 using SmartPackageHub.Domains.Abstractions.Entities;
 

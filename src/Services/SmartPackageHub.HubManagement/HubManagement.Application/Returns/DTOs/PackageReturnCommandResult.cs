@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Returns.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class PackageReturnCommandResult
     {
         public bool Found { get; init; } = true;

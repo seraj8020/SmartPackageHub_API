@@ -1,3 +1,4 @@
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.Intake.DTOs;
 using HubManagement.Application.Intake.Services;
 using HubManagement.Core.Hubs.Entities;
@@ -15,15 +16,21 @@ namespace HubManagement.Application.Intake.Commands
         : CreateCommandHandler<LinkParcelPhotoCommand, PhotoUploadResult>
     {
         private readonly IRepository<PackageImage> _images;
+        private readonly IRepository<Package> _packages;
         private readonly IParcelPhotoStore _photos;
+        private readonly SensitiveAuditWriter _audit;
 
         public LinkParcelPhotoCommandHandler(
             IRepository<PackageImage> images,
+            IRepository<Package> packages,
             IParcelPhotoStore photos,
+            SensitiveAuditWriter audit,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _images = images;
+            _packages = packages;
             _photos = photos;
+            _audit = audit;
         }
 
         public override async Task<PhotoUploadResult> Handle(
@@ -52,7 +59,24 @@ namespace HubManagement.Application.Intake.Commands
                 .ConfigureAwait(false);
 
             if (linked.Inserted)
+            {
+                if (body.PackageId is Guid linkedPackageId)
+                {
+                    var package = await _packages.GetByIdAsync(linkedPackageId).ConfigureAwait(false);
+                    if (package is not null)
+                    {
+                        _audit.Stage(
+                            package.SocietyId,
+                            package.StaffUserId,
+                            nameof(Package),
+                            package.Id,
+                            SensitiveAuditActions.PhotoCaptured,
+                            new { kind = "arrival", intakeId = body.IntakeId });
+                    }
+                }
+
                 await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
 
             return new PhotoUploadResult(
                 linked.Linked,

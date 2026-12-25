@@ -2,9 +2,11 @@ using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
 {
+    [ExcludeFromCodeCoverage]
     internal sealed class ShelfEntityConfiguration : IEntityTypeConfiguration<Shelf>
     {
         public void Configure(EntityTypeBuilder<Shelf> builder)
@@ -16,6 +18,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.Code).IsRequired().HasMaxLength(50);
             builder.Property(p => p.TowerOrWing).HasMaxLength(100);
             builder.Property(p => p.IsColdStorage).IsRequired();
+            builder.Property(p => p.IsReturnShelf).IsRequired().HasDefaultValue(false);
             builder.Property(p => p.Capacity).IsRequired();
 
             // Business rule from SPH-45: shelf code is unique within a society.

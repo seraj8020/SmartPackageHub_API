@@ -66,7 +66,7 @@ namespace HubManagement.Application.Auth.Commands
 
             _sessions.RemoveMfaChallenge(request.MfaToken.Trim());
 
-            var user = _users.GetAll().AsEnumerable()
+            var user = _users.GetAll()
                 .FirstOrDefault(item => item.Id == challenge.UserId);
             if (user is null || user.Role.Type is not (RoleType.Admin or RoleType.PlatformAdmin))
             {
@@ -74,7 +74,7 @@ namespace HubManagement.Application.Auth.Commands
                     false, false, null, null, null, null, "Admin account not found."));
             }
 
-            var societyIds = _userSocieties.GetAll().AsEnumerable()
+            var societyIds = _userSocieties.GetAll()
                 .Where(link => link.UserId == user.Id)
                 .Select(link => link.SocietyId)
                 .Distinct()

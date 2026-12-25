@@ -76,7 +76,39 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         public async Task<ActionResult> Update(Guid id, [FromBody] UpdateSocietyRequest request)
         {
             ArgumentNullException.ThrowIfNull(request);
-            var result = await _mediator.Send(new UpdateSocietyCommand(id, request.Name, request.Address, request.ContactEmail, request.Phone)).ConfigureAwait(false);
+            var result = await _mediator.Send(new UpdateSocietyCommand(
+                id,
+                request.Name,
+                request.Address,
+                request.ContactEmail,
+                request.Phone,
+                request.DeliveredPackageRetentionMonths,
+                request.DeliveredPackagePostRetentionAction)).ConfigureAwait(false);
+            if (!result.Found)
+                return NotFound();
+            if (!result.Succeeded)
+                return BadRequest(new { Message = result.Message });
+
+            return Ok(result.Society);
+        }
+
+        /// <summary>
+        /// Society/DPA override for delivered-package retention (12–24 months) and post-retention action.
+        /// </summary>
+        [HttpPut("{id:guid}/retention-policy")]
+        [MapToApiVersion(ApiVersions.V2)]
+        [ProducesResponseType(typeof(SocietyDetailsDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult> UpdateRetentionPolicy(
+            Guid id,
+            [FromBody] UpdateSocietyRetentionPolicyRequest request)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            var result = await _mediator.Send(new UpdateSocietyRetentionPolicyCommand(
+                id,
+                request.DeliveredPackageRetentionMonths,
+                request.DeliveredPackagePostRetentionAction)).ConfigureAwait(false);
             if (!result.Found)
                 return NotFound();
             if (!result.Succeeded)
@@ -127,7 +159,8 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 request.Capacity,
                 request.Zone,
                 request.Aisle,
-                request.Tier)).ConfigureAwait(false);
+                request.Tier,
+                request.IsReturnShelf)).ConfigureAwait(false);
 
             if (!result.Found)
                 return NotFound(new { Message = result.Message });
@@ -154,7 +187,8 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
                 request.Capacity,
                 request.Zone,
                 request.Aisle,
-                request.Tier)).ConfigureAwait(false);
+                request.Tier,
+                request.IsReturnShelf)).ConfigureAwait(false);
 
             if (!result.Found)
                 return NotFound(new { Message = result.Message });
@@ -181,9 +215,13 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         [MapToApiVersion(ApiVersions.V2)]
         [ProducesResponseType(typeof(List<ShelfInventoryDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult> GetShelfInventory(Guid societyid)
+        public async Task<ActionResult> GetShelfInventory(
+            Guid societyid,
+            [FromQuery] bool includeDispatchedReserved = false)
         {
-            var inventory = await _mediator.Send(new GetShelfInventoryQuery(societyid)).ConfigureAwait(false);
+            var inventory = await _mediator
+                .Send(new GetShelfInventoryQuery(societyid, includeDispatchedReserved))
+                .ConfigureAwait(false);
             return inventory == null ? NotFound() : Ok(inventory);
         }
 

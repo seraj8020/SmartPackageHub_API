@@ -14,6 +14,7 @@ namespace HubManagement.Application.Societies.Commands
             Code = shelf.Code,
             TowerOrWing = shelf.TowerOrWing,
             IsColdStorage = shelf.IsColdStorage,
+            IsReturnShelf = shelf.IsReturnShelf,
             Capacity = shelf.Capacity,
             Zone = shelf.Location?.Zone ?? string.Empty,
             Aisle = shelf.Location?.Aisle ?? string.Empty,

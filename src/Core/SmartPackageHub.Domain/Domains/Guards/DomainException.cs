@@ -1,4 +1,4 @@
-﻿namespace SmartPackageHub.Domains.Abstractions.Guards
+namespace SmartPackageHub.Domains.Abstractions.Guards
 {
     public class DomainException : Exception
     {

@@ -1,9 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SmartPackageHub.Common.Services.Storage.Options
 {
     /// <summary>
     /// Intake photo storage (arrival/ + damage/ directories). Use Provider=Local for laptop/dev;
     /// Provider=Gcs for QA/UAT/Prod on Google Cloud Storage.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public sealed class ParcelPhotoStorageOptions
     {
         public const string SectionName = "ParcelPhotoStorage";

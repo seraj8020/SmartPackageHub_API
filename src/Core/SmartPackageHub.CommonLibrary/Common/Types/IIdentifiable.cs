@@ -1,4 +1,4 @@
-﻿namespace SmartPackageHub.Common.Types
+namespace SmartPackageHub.Common.Types
 {
     public interface IIdentifiable
     {

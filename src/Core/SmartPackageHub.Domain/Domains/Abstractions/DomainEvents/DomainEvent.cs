@@ -1,4 +1,3 @@
-﻿
 namespace SmartPackageHub.Domains.Abstractions.DomainEvents
 {
     public record class DomainEvent : IDomainEvent

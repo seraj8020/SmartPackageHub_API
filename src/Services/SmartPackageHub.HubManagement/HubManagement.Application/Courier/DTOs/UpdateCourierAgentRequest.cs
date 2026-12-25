@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.Couriers.DTOs
 {
+    [ExcludeFromCodeCoverage]
     public sealed class UpdateCourierAgentRequest
     {
         public string? CarrierName { get; set; }

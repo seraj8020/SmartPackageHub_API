@@ -1,5 +1,6 @@
 using HubManagement.Application.DeliverySlots.Services;
 using HubManagement.Application.Societies.DTOs;
+using HubManagement.Application.Societies.Services;
 using HubManagement.Core.Hubs.Entities;
 using HubManagement.Core.Hubs.ValueObjects;
 using Microsoft.Extensions.Logging;
@@ -19,16 +20,19 @@ namespace HubManagement.Application.Societies.Commands
                 "Created society {SocietyId}");
         private readonly IRepository<Society> _societies;
         private readonly IRepository<SocietyDeliverySlotWindow> _slotWindows;
+        private readonly SocietiesListCache _societiesCache;
         private readonly ILogger<CreateSocietyCommandHandler> _logger;
 
         public CreateSocietyCommandHandler(
             IRepository<Society> societies,
             IRepository<SocietyDeliverySlotWindow> slotWindows,
+            SocietiesListCache societiesCache,
             ILogger<CreateSocietyCommandHandler> logger,
             IUnitOfWork unitOfWork) : base(unitOfWork)
         {
             _societies = societies;
             _slotWindows = slotWindows;
+            _societiesCache = societiesCache;
             _logger = logger;
         }
 
@@ -48,6 +52,7 @@ namespace HubManagement.Application.Societies.Commands
             foreach (var window in SocietyDeliverySlotWindowCatalog.CreateBuiltInSeed(society.Id))
                 _slotWindows.Insert(window);
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            _societiesCache.Invalidate();
             LogCreatedSociety(_logger, society.Id, null);
             return new SocietyCommandResult(true, true, "Society created.", SocietyDetailsDto.From(society));
         }

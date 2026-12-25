@@ -1,4 +1,4 @@
-﻿namespace SmartPackageHub.Infrastructures.ActionResults
+namespace SmartPackageHub.Infrastructures.ActionResults
 {
     public class CreatedResultEnvelope
     {

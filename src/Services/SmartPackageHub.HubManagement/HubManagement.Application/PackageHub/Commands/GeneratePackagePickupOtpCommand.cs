@@ -5,6 +5,7 @@ namespace HubManagement.Application.PackageHub.Commands
 {
     public sealed record GeneratePackagePickupOtpCommand(
         Guid PackageId,
-        IReadOnlyList<Guid> StaffSocietyIds)
+        IReadOnlyList<Guid> StaffSocietyIds,
+        Guid StaffUserId)
         : ICreateCommand<GeneratePackagePickupOtpResult>;
 }

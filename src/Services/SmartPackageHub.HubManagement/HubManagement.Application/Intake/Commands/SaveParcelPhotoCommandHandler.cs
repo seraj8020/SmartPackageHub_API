@@ -1,5 +1,6 @@
 using HubManagement.Application.Intake.DTOs;
 using SmartPackageHub.Common.Services.Storage.Abstractions;
+using SmartPackageHub.Common.Services.Storage.DTOs;
 using Microsoft.Extensions.Logging;
 using SmartPackageHub.Applications.Abstractions.Commands;
 using SmartPackageHub.Applications.Abstractions.Repositories;
@@ -34,9 +35,10 @@ namespace HubManagement.Application.Intake.Commands
             if (request.Bytes.Length == 0 || request.Bytes.Length > 1_500_000)
                 return new PhotoUploadResult(false, "Parcel photo must be under 1.5 MB", null);
 
-            // Save the blob only. Confirm runs after this upload and writes the intake link.
-            // The previous 8×150ms poll waited for a link that confirm had not created yet.
-            var saved = await _photos.SaveAsync(id, request.Bytes, request.ContentType, cancellationToken).ConfigureAwait(false);
+            // Save blob only. ConfirmIntake writes the intake↔photo link after the package exists.
+            // The old 8×150ms poll waited for a link that Confirm had not created yet (~1.2s wasted).
+            var saved = await _photos.SaveAsync(id, request.Bytes, request.ContentType, cancellationToken)
+                .ConfigureAwait(false);
             LogSaveParcelPhoto(_logger, id, false, null);
             return new PhotoUploadResult(true, null, new PhotoUploadResponse
             {

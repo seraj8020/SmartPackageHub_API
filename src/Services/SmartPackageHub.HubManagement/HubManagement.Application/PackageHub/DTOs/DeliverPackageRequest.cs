@@ -1,9 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace HubManagement.Application.PackageHub.DTOs
 {
     /// <summary>
     /// Deliver body. OTP is required; photo / signature / notes are optional proof-of-delivery extras.
     /// Society / resident / staff are taken from the package when omitted.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     public class DeliverPackageRequest
     {
         public string? Token { get; set; }

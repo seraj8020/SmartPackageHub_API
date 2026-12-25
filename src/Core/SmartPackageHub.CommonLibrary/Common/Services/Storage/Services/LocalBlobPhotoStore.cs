@@ -211,6 +211,32 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
         }
 
+        public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(storageKey) ||
+                string.Equals(storageKey.Trim(), "purged", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.CompletedTask;
+            }
+
+            var path = PhysicalPath(storageKey.Trim());
+            if (File.Exists(path))
+                File.Delete(path);
+
+            var normalizedKey = storageKey.Trim();
+            if (normalizedKey.StartsWith("arrival/", StringComparison.OrdinalIgnoreCase) ||
+                normalizedKey.StartsWith("parcel-blobs/", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var suffix in new[] { ".meta.json", ".link" })
+                {
+                    var sidecar = path + suffix;
+                    if (File.Exists(sidecar)) File.Delete(sidecar);
+                }
+            }
+            return Task.CompletedTask;
+        }
+
         private string PhysicalPath(string key) =>
             Path.Combine(_root, key.Replace('/', Path.DirectorySeparatorChar));
 

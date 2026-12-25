@@ -68,7 +68,8 @@ namespace HubManagement.Application.Societies.Commands
                 request.TowerOrWing.Trim(),
                 request.IsColdStorage,
                 request.Capacity,
-                locationResult.Location!);
+                locationResult.Location!,
+                request.IsReturnShelf);
 
             _shelves.Update(shelf);
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);

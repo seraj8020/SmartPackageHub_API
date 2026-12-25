@@ -1,4 +1,4 @@
-﻿namespace SmartPackageHub.Domains.Abstractions.ValueObjects
+namespace SmartPackageHub.Domains.Abstractions.ValueObjects
 {
     public abstract class ValueObject
     {

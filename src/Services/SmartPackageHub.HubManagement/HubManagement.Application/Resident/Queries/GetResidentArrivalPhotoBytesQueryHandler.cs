@@ -1,4 +1,5 @@
 using AutoMapper;
+using HubManagement.Application.Analytics.Services;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
 using SmartPackageHub.Applications.Abstractions.Queries;
@@ -14,18 +15,21 @@ namespace HubManagement.Application.HubResidents.Queries
         private readonly IRepository<Package> _packages;
         private readonly IRepository<PackageImage> _images;
         private readonly IParcelPhotoStore _photos;
+        private readonly SensitiveAuditWriter _audit;
 
         public GetResidentArrivalPhotoBytesQueryHandler(
             IMapper mapper,
             IRepository<Resident> residents,
             IRepository<Package> packages,
             IRepository<PackageImage> images,
-            IParcelPhotoStore photos) : base(mapper)
+            IParcelPhotoStore photos,
+            SensitiveAuditWriter audit) : base(mapper)
         {
             _residents = residents;
             _packages = packages;
             _images = images;
             _photos = photos;
+            _audit = audit;
         }
 
         protected override async Task<ResidentPhotoBytes?> HandleAsync(GetResidentArrivalPhotoBytesQuery request)
@@ -49,6 +53,14 @@ namespace HubManagement.Application.HubResidents.Queries
                 return null;
 
             var contentType = string.IsNullOrWhiteSpace(image.ContentType) ? "image/jpeg" : image.ContentType;
+            await _audit.WriteAsync(
+                package.SocietyId,
+                resident.UserId,
+                nameof(Package),
+                package.Id,
+                SensitiveAuditActions.PhotoViewed,
+                new { kind = "arrival", viewer = "resident" },
+                CancellationToken.None).ConfigureAwait(false);
             return new ResidentPhotoBytes(bytes, contentType);
         }
     }

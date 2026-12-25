@@ -181,7 +181,8 @@ namespace HubManagement.Application.Intake.Commands
                 resident?.Id,
                 matchedSocietyId ?? resident?.SocietyId,
                 request.StaffUserId,
-                requireResidentWhenSocietyMissing: false).ConfigureAwait(false);
+                requireResidentWhenSocietyMissing: false,
+                knownResident: resident).ConfigureAwait(false);
 
             if (!placed.Succeeded)
             {
@@ -233,7 +234,7 @@ namespace HubManagement.Application.Intake.Commands
             return new IntakeStatusResult<ConfirmIntakeResponse>(
                 200,
                 null,
-                await MapAsync(prior, priorPackage, photoStored).ConfigureAwait(false));
+                await MapAsync(prior, priorPackage, photoStored, null).ConfigureAwait(false));
         }
 
         private static (string? awb, string? courier, string? name, string? tower, string? flat, string? trackingError) ParseAndValidateTracking(ConfirmIntakeRequest request)
@@ -422,9 +423,13 @@ namespace HubManagement.Application.Intake.Commands
             }
 
             _packages.Insert(package);
-            var staffName = await PackageCustodyRecorder
-                .ResolveUsernameAsync(_users, package.StaffUserId, cancellationToken)
-                .ConfigureAwait(false);
+            var staffName = placed.StaffUsername;
+            if (string.IsNullOrWhiteSpace(staffName))
+            {
+                staffName = await PackageCustodyRecorder
+                    .ResolveUsernameAsync(_users, package.StaffUserId, cancellationToken)
+                    .ConfigureAwait(false);
+            }
             PackageCustodyRecorder.RecordReceivedAtHub(_custodyHops, package, staffName);
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -451,7 +456,7 @@ namespace HubManagement.Application.Intake.Commands
             return new IntakeStatusResult<ConfirmIntakeResponse>(
                 200,
                 null,
-                await MapAsync(package.PackageIntake, package, photoStored).ConfigureAwait(false));
+                await MapAsync(package.PackageIntake, package, photoStored, resident).ConfigureAwait(false));
         }
 
         private CourierAgent? FindAgent(Guid societyId, string? courier)
@@ -496,11 +501,15 @@ namespace HubManagement.Application.Intake.Commands
             return linked.Linked;
         }
 
-        private async Task<ConfirmIntakeResponse> MapAsync(PackageIntake intake, Package package, bool photoStored)
+        private async Task<ConfirmIntakeResponse> MapAsync(PackageIntake intake, Package package, bool photoStored, Resident? knownResident)
         {
             // Intake confirm never issues pickup OTP (shelving does). Skip OTP/notification table scans.
             ResidentMatchDto? resident = null;
-            if (package.ResidentId is Guid residentId)
+            if (knownResident != null && package.ResidentId == knownResident.Id)
+            {
+                resident = ResidentMatcher.ToDto(knownResident);
+            }
+            else if (package.ResidentId is Guid residentId)
             {
                 var row = await _residents.GetByIdAsync(residentId).ConfigureAwait(false);
                 if (row != null)

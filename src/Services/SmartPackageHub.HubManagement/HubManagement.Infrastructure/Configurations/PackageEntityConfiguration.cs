@@ -52,6 +52,8 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.OwnsOne(e => e.SphTrackingNumber, trackingBuilder =>
             {
                 trackingBuilder.Property(t => t.Value).HasColumnName("SphTrackingNumber").IsRequired().HasMaxLength(100);
+                trackingBuilder.HasIndex(t => t.Value)
+                    .HasDatabaseName("IX_Packages_SphTrackingNumber");
             });
 
             builder.OwnsOne(e => e.Dimensions, dimBuilder =>
@@ -111,6 +113,9 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
                 .HasDatabaseName("IX_Packages_ResidentId_Status");
             builder.HasIndex(e => new { e.SocietyId, e.RetentionPurgedAtUtc })
                 .HasDatabaseName("IX_Packages_SocietyId_RetentionPurgedAtUtc");
+            // Confirm intake rejects an AWB that is already open at the hub.
+            builder.HasIndex(e => e.CourierAwb)
+                .HasDatabaseName("IX_Packages_CourierAwb");
         }
     }
 }

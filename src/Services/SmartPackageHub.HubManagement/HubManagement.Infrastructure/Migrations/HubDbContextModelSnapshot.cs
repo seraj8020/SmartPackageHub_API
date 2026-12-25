@@ -976,6 +976,9 @@ namespace HubManagement.Infrastructure.Migrations
                     b.HasIndex("SocietyId", "Status", "RecievedAt")
                         .HasDatabaseName("IX_Packages_SocietyId_Status_RecievedAt");
 
+                    b.HasIndex("CourierAwb")
+                        .HasDatabaseName("IX_Packages_CourierAwb");
+
                     b.ToTable("Packages", (string)null);
                 });
 
@@ -1192,6 +1195,9 @@ namespace HubManagement.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("StaffUserId");
+
+                    b.HasIndex("ClientRequestId")
+                        .HasDatabaseName("IX_PackageIntakes_ClientRequestId");
 
                     b.ToTable("PackageIntakes", (string)null);
                 });
@@ -2460,6 +2466,9 @@ namespace HubManagement.Infrastructure.Migrations
                                 .HasColumnName("SphTrackingNumber");
 
                             b1.HasKey("PackageId");
+
+                            b1.HasIndex("Value")
+                                .HasDatabaseName("IX_Packages_SphTrackingNumber");
 
                             b1.ToTable("Packages");
 

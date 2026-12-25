@@ -14,12 +14,15 @@ namespace HubManagement.Application.PackageHub.Services
             Guid? residentId,
             Guid? societyId,
             Guid? staffUserId,
-            bool requireResidentWhenSocietyMissing)
+            bool requireResidentWhenSocietyMissing,
+            Resident? knownResident = null)
         {
             Resident? resident = null;
             if (residentId is Guid requestedResident && requestedResident != Guid.Empty)
             {
-                resident = await residents.GetByIdAsync(requestedResident).ConfigureAwait(false);
+                resident = knownResident != null && knownResident.Id == requestedResident
+                    ? knownResident
+                    : await residents.GetByIdAsync(requestedResident).ConfigureAwait(false);
                 if (resident == null)
                     return Placement.Fail(false, "Resident was not found.");
             }
@@ -54,12 +57,14 @@ namespace HubManagement.Application.PackageHub.Services
             }
 
             Guid resolvedStaff;
+            string? staffUsername = null;
             if (staffUserId is Guid requestedStaff && requestedStaff != Guid.Empty)
             {
                 var staff = await users.GetByIdAsync(requestedStaff).ConfigureAwait(false);
                 if (staff == null)
                     return Placement.Fail(false, "Staff user was not found.");
                 resolvedStaff = staff.Id;
+                staffUsername = string.IsNullOrWhiteSpace(staff.Username) ? null : staff.Username.Trim();
             }
             else if (resident != null)
             {
@@ -70,7 +75,7 @@ namespace HubManagement.Application.PackageHub.Services
                 return Placement.Fail(true, "StaffUserId is required");
             }
 
-            return Placement.Ok(resident, resolvedSociety, resolvedStaff);
+            return Placement.Ok(resident, resolvedSociety, resolvedStaff, staffUsername);
         }
     }
 

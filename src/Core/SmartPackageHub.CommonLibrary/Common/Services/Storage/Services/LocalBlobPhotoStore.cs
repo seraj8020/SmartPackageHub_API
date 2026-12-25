@@ -1,5 +1,6 @@
 using SmartPackageHub.Common.Services.Storage.Abstractions;
 using SmartPackageHub.Common.Services.Storage.DTOs;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Hosting;
@@ -18,6 +19,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
         };
 
         private readonly string _root;
+        private readonly ConcurrentDictionary<string, StoredParcelPhoto> _recent = new(StringComparer.OrdinalIgnoreCase);
 
         public LocalBlobPhotoStore(IHostEnvironment environment)
         {
@@ -35,6 +37,9 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             CancellationToken cancellationToken = default)
         {
             var id = RequireGuid(clientPhotoId);
+            if (_recent.TryGetValue(id, out var cached))
+                return cached;
+
             var existing = await FindAsync(id, cancellationToken).ConfigureAwait(false);
             if (existing != null)
                 return existing;
@@ -52,6 +57,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
                 bytes.Length);
             await File.WriteAllTextAsync(path + ".meta.json", JsonSerializer.Serialize(stored), cancellationToken)
                 .ConfigureAwait(false);
+            _recent[id] = stored;
             return stored;
         }
 
@@ -61,6 +67,9 @@ namespace SmartPackageHub.Common.Services.Storage.Services
                 return null;
 
             var guid = id.ToString("D");
+            if (_recent.TryGetValue(guid, out var cached))
+                return cached;
+
             foreach (var metaRelative in new[]
                      {
                          PhotoStoragePaths.ArrivalMeta(guid),
@@ -72,7 +81,10 @@ namespace SmartPackageHub.Common.Services.Storage.Services
                     continue;
 
                 var json = await File.ReadAllTextAsync(metaPath, cancellationToken).ConfigureAwait(false);
-                return JsonSerializer.Deserialize<StoredParcelPhoto>(json, MetaJsonOptions);
+                var found = JsonSerializer.Deserialize<StoredParcelPhoto>(json, MetaJsonOptions);
+                if (found != null)
+                    _recent[guid] = found;
+                return found;
             }
 
             return null;

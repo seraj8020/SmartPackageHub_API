@@ -7,6 +7,7 @@ using HubManagement.Application.DeliverySlots.Services;
 using HubManagement.Application.HubResidents.DTOs;
 using HubManagement.Application.HubResidents.Services;
 using HubManagement.Core.Hubs.Entities;
+using HubManagement.Core.Hubs.Models;
 using SmartPackageHub.Applications.Abstractions.Queries;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 using SmartPackageHub.Common.Services.Storage.Abstractions;
@@ -245,8 +246,15 @@ namespace HubManagement.Application.HubResidents.Queries
             HubIntakeDamageNoteDto? hubNote,
             ResidentReturnRequestDto? yourReturn,
             Shelf? shelf,
-            AuthorizedCollector? collector) =>
-            new()
+            AuthorizedCollector? collector)
+        {
+            var isShelvedOrWaiting = package.Status == PackageStatus.Shelved || package.Status == PackageStatus.Received;
+            var heldSpan = DateTime.UtcNow - package.RecievedAt;
+            var heldHours = (int)Math.Max(0, heldSpan.TotalHours);
+            var isOverdue = isShelvedOrWaiting && heldHours >= 24;
+            var overdueDays = isOverdue ? (int)Math.Max(1, Math.Floor(heldSpan.TotalDays)) : 0;
+
+            return new()
             {
                 Id = package.Id,
                 TrackingNumber = package.SphTrackingNumber.Value,
@@ -281,9 +289,13 @@ namespace HubManagement.Application.HubResidents.Queries
                 ShelfAisle = shelf?.Location?.Aisle,
                 ShelfTier = shelf?.Location is null ? null : shelf.Location.Tier,
                 IsColdStorage = shelf?.IsColdStorage == true || package.IsColdStorage,
+                IsOverdue = isOverdue,
+                HeldHours = heldHours,
+                OverdueDays = overdueDays,
                 HubArrivalPhoto = arrivalPhoto,
                 HubIntakeNote = hubNote,
                 YourReturnRequest = yourReturn,
             };
+        }
     }
 }

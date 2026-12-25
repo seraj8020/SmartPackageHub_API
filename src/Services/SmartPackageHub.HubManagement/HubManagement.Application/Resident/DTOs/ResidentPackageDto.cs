@@ -49,5 +49,10 @@ namespace HubManagement.Application.HubResidents.DTOs
         public string? ShelfAisle { get; set; }
         public int? ShelfTier { get; set; }
         public bool IsColdStorage { get; set; }
+
+        /// <summary>True when package is pending/shelved longer than the society overdue threshold (default 24h).</summary>
+        public bool IsOverdue { get; set; }
+        public int HeldHours { get; set; }
+        public int OverdueDays { get; set; }
     }
 }

@@ -74,6 +74,9 @@ namespace HubManagement.Application.HubResidents.Services
                 Reason = packageReturn.Reason.ToString(),
                 Note = packageReturn.Note,
                 RequestedAtUtc = packageReturn.RequestedAtUtc,
+                PickupWindowStartUtc = packageReturn.PickupWindowStartUtc,
+                PickupWindowEndUtc = packageReturn.PickupWindowEndUtc,
+                PickupWindowLabel = packageReturn.PickupWindowLabel,
                 Photos = photoDtos,
             };
         }

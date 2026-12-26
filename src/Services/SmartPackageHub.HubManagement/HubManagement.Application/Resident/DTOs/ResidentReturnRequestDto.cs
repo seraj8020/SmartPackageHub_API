@@ -14,6 +14,9 @@ namespace HubManagement.Application.HubResidents.DTOs
         public string Reason { get; set; } = string.Empty;
         public string? Note { get; set; }
         public DateTime RequestedAtUtc { get; set; }
+        public DateTime? PickupWindowStartUtc { get; set; }
+        public DateTime? PickupWindowEndUtc { get; set; }
+        public string? PickupWindowLabel { get; set; }
         public IReadOnlyList<ResidentReturnPhotoDto> Photos { get; set; } = Array.Empty<ResidentReturnPhotoDto>();
     }
 }

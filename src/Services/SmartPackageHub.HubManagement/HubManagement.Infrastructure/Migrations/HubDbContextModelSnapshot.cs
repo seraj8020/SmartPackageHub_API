@@ -1276,6 +1276,16 @@ namespace HubManagement.Infrastructure.Migrations
                     b.Property<Guid>("PackageId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("PickupWindowEndUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PickupWindowLabel")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime?>("PickupWindowStartUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1320,6 +1330,9 @@ namespace HubManagement.Infrastructure.Migrations
 
                     b.HasIndex("ResidentId", "Status")
                         .HasDatabaseName("IX_PackageReturns_ResidentId_Status");
+
+                    b.HasIndex("SocietyId", "Status", "PickupWindowStartUtc")
+                        .HasDatabaseName("IX_PackageReturns_SocietyId_Status_PickupWindowStartUtc");
 
                     b.HasIndex("SocietyId", "Status", "RequestedAtUtc")
                         .HasDatabaseName("IX_PackageReturns_SocietyId_Status_RequestedAtUtc");

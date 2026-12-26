@@ -1,6 +1,7 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using HubManagement.Core.Hubs.Models;
 using SmartPackageHub.Domains.Abstractions.Entities;
-using System.ComponentModel.DataAnnotations;
 
 namespace HubManagement.Core.Hubs.Entities
 {
@@ -10,6 +11,7 @@ namespace HubManagement.Core.Hubs.Entities
     public sealed class PackageReturn : EntityBase, IAggregateRoot
     {
         public const int NoteMaxLength = 240;
+        public const int PickupWindowLabelMaxLength = 80;
         public const int MaxPhotos = 3;
 
         public Guid PackageId { get; private set; }
@@ -23,6 +25,16 @@ namespace HubManagement.Core.Hubs.Entities
         public string? Note { get; private set; }
 
         public DateTime RequestedAtUtc { get; private set; }
+
+        /// <summary>Optional resident-chosen return collection period start (society wall-clock UTC convention).</summary>
+        public DateTime? PickupWindowStartUtc { get; private set; }
+
+        /// <summary>Optional resident-chosen return collection period end (society wall-clock UTC convention).</summary>
+        public DateTime? PickupWindowEndUtc { get; private set; }
+
+        /// <summary>Human-readable label for the resident-chosen return pickup period (e.g. "27 Dec · 9–12").</summary>
+        [MaxLength(PickupWindowLabelMaxLength)]
+        public string? PickupWindowLabel { get; private set; }
 
         public DateTime? ReceivedAtUtc { get; private set; }
         public Guid? ReceivedByStaffUserId { get; private set; }
@@ -50,7 +62,10 @@ namespace HubManagement.Core.Hubs.Entities
             Guid residentId,
             PackageReturnReason reason,
             string? note,
-            DateTime requestedAtUtc)
+            DateTime requestedAtUtc,
+            DateTime? pickupWindowStartUtc,
+            DateTime? pickupWindowEndUtc,
+            string? pickupWindowLabel)
         {
             PackageId = packageId;
             SocietyId = societyId;
@@ -58,6 +73,9 @@ namespace HubManagement.Core.Hubs.Entities
             Reason = reason;
             Note = NormalizeNote(note);
             RequestedAtUtc = requestedAtUtc;
+            PickupWindowStartUtc = pickupWindowStartUtc;
+            PickupWindowEndUtc = pickupWindowEndUtc;
+            PickupWindowLabel = pickupWindowLabel;
             Status = PackageReturnStatus.ReturnRequested;
         }
 
@@ -67,7 +85,10 @@ namespace HubManagement.Core.Hubs.Entities
             Guid residentId,
             PackageReturnReason reason,
             string? note,
-            DateTime? requestedAtUtc = null)
+            DateTime? requestedAtUtc = null,
+            DateTime? pickupWindowStartUtc = null,
+            DateTime? pickupWindowEndUtc = null,
+            string? pickupWindowLabel = null)
         {
             if (packageId == Guid.Empty)
                 throw new ArgumentException("Package id is required.", nameof(packageId));
@@ -81,13 +102,46 @@ namespace HubManagement.Core.Hubs.Entities
             if (note is { Length: > NoteMaxLength })
                 throw new ArgumentException($"Note must be at most {NoteMaxLength} characters.", nameof(note));
 
+            if (pickupWindowStartUtc.HasValue != pickupWindowEndUtc.HasValue)
+                throw new ArgumentException("Both pickup window start and end times are required.", nameof(pickupWindowStartUtc));
+
+            DateTime? normalizedStart = null;
+            DateTime? normalizedEnd = null;
+            string? normalizedLabel = null;
+
+            if (pickupWindowStartUtc.HasValue && pickupWindowEndUtc.HasValue)
+            {
+                normalizedStart = NormalizeUtc(pickupWindowStartUtc.Value);
+                normalizedEnd = NormalizeUtc(pickupWindowEndUtc.Value);
+                if (normalizedEnd <= normalizedStart)
+                    throw new ArgumentException("Pickup window end time must be after start time.", nameof(pickupWindowEndUtc));
+                if ((normalizedEnd.Value - normalizedStart.Value) > TimeSpan.FromHours(12))
+                    throw new ArgumentException("Pickup window cannot exceed 12 hours.", nameof(pickupWindowEndUtc));
+
+                var trimmedLabel = string.IsNullOrWhiteSpace(pickupWindowLabel) ? null : pickupWindowLabel.Trim();
+                if (trimmedLabel is { Length: > PickupWindowLabelMaxLength })
+                    throw new ArgumentException($"Pickup window label must be at most {PickupWindowLabelMaxLength} characters.", nameof(pickupWindowLabel));
+
+                normalizedLabel = trimmedLabel ?? FormatDefaultWindowLabel(normalizedStart.Value, normalizedEnd.Value);
+            }
+            else if (!string.IsNullOrWhiteSpace(pickupWindowLabel))
+            {
+                var trimmedLabel = pickupWindowLabel.Trim();
+                if (trimmedLabel.Length > PickupWindowLabelMaxLength)
+                    throw new ArgumentException($"Pickup window label must be at most {PickupWindowLabelMaxLength} characters.", nameof(pickupWindowLabel));
+                normalizedLabel = trimmedLabel;
+            }
+
             return new PackageReturn(
                 packageId,
                 societyId,
                 residentId,
                 reason,
                 note,
-                requestedAtUtc ?? DateTime.UtcNow);
+                requestedAtUtc ?? DateTime.UtcNow,
+                normalizedStart,
+                normalizedEnd,
+                normalizedLabel);
         }
 
         public void MarkReceived(Guid staffUserId, DateTime? receivedAtUtc = null)
@@ -185,5 +239,13 @@ namespace HubManagement.Core.Hubs.Entities
             var trimmed = note.Trim();
             return trimmed.Length > NoteMaxLength ? trimmed[..NoteMaxLength] : trimmed;
         }
+
+        private static DateTime NormalizeUtc(DateTime value) =>
+            value.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+                : value.ToUniversalTime();
+
+        private static string FormatDefaultWindowLabel(DateTime start, DateTime end) =>
+            string.Format(CultureInfo.InvariantCulture, "{0:dd MMM}, {0:HH:mm}-{1:HH:mm}", start, end);
     }
 }

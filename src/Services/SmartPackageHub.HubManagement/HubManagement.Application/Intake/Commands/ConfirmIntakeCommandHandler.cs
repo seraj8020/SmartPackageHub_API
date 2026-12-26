@@ -41,6 +41,7 @@ namespace HubManagement.Application.Intake.Commands
         private readonly IRepository<Shelf> _shelves;
         private readonly IRepository<CourierAgent> _agents;
         private readonly IRepository<VacationHold> _vacationHolds;
+        private readonly IRepository<MarketplaceReturnPolicy> _returnPolicies;
         private readonly IRepository<PackageCustodyHop> _custodyHops;
         private readonly IParcelPhotoStore _photos;
         private readonly IntakeNotificationChannel _queue;
@@ -60,6 +61,7 @@ namespace HubManagement.Application.Intake.Commands
             IRepository<Shelf> shelves,
             IRepository<CourierAgent> agents,
             IRepository<VacationHold> vacationHolds,
+            IRepository<MarketplaceReturnPolicy> returnPolicies,
             IRepository<PackageCustodyHop> custodyHops,
             IParcelPhotoStore photos,
             IntakeNotificationChannel queue,
@@ -79,6 +81,7 @@ namespace HubManagement.Application.Intake.Commands
             _shelves = shelves;
             _agents = agents;
             _vacationHolds = vacationHolds;
+            _returnPolicies = returnPolicies;
             _custodyHops = custodyHops;
             _photos = photos;
             _queue = queue;
@@ -374,10 +377,42 @@ namespace HubManagement.Application.Intake.Commands
                     null);
             }
 
-            // Default category when staff leaves it blank ? never "Intake for {name}".
+            // Default category when staff leaves it blank — never "Intake for {name}".
             var category = string.IsNullOrWhiteSpace(request.Category) ? "Miscellaneous" : request.Category.Trim();
+            var sellerName = IntakeText.Clean(request.SellerName, 100);
 
-            // Always Received ? shelf + OTP happen later via AssignShelf.
+            // Check active vacation hold before accepting the parcel: reject when remaining
+            // hold days >= seller/category return window (default 7d; non-returnable accepted).
+            VacationHold? coveringHold = null;
+            if (resident is not null)
+            {
+                coveringHold = await VacationHoldLookup.FindCoveringAsync(
+                    _vacationHolds,
+                    resident.Id,
+                    now).ConfigureAwait(false);
+                if (coveringHold is not null)
+                {
+                    var activePolicies = await _returnPolicies.ListAsync(
+                        policy => policy.IsActive,
+                        noTracking: true,
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                    var holdCheck = VacationHoldReturnWindowGuard.Evaluate(
+                        coveringHold,
+                        now,
+                        sellerName,
+                        category,
+                        activePolicies);
+                    if (holdCheck.Blocked)
+                    {
+                        return new IntakeStatusResult<ConfirmIntakeResponse>(
+                            409,
+                            holdCheck.Reason,
+                            null);
+                    }
+                }
+            }
+
+            // Always Received — shelf + OTP happen later via AssignShelf.
             var package = HubPackageFactory.Create(
                 placed.SocietyId,
                 resident,
@@ -397,7 +432,8 @@ namespace HubManagement.Application.Intake.Commands
                 width: request.Width,
                 height: request.Height,
                 isCod: request.IsCod,
-                codAmount: request.CodAmount);
+                codAmount: request.CodAmount,
+                sellerName: sellerName);
 
             var agent = FindAgent(placed.SocietyId, courier);
             package.PackageIntake.RecordLabelScan(
@@ -412,15 +448,8 @@ namespace HubManagement.Application.Intake.Commands
                 IntakeText.Clean(request.DamageNote, 240));
 
             // Packages arriving during an active vacation hold stay at the hub (no door delivery).
-            if (resident is not null)
-            {
-                var coveringHold = await VacationHoldLookup.FindCoveringAsync(
-                    _vacationHolds,
-                    resident.Id,
-                    now).ConfigureAwait(false);
-                if (coveringHold is not null)
-                    package.ApplyVacationHold(coveringHold.Id);
-            }
+            if (coveringHold is not null)
+                package.ApplyVacationHold(coveringHold.Id);
 
             _packages.Insert(package);
             var staffName = placed.StaffUsername;
@@ -527,6 +556,7 @@ namespace HubManagement.Application.Intake.Commands
                 PkgNumber = package.PkgNumber,
                 Awb = package.CourierAwb,
                 Courier = package.CourierPartner,
+                SellerName = package.SellerName,
                 ShelfCode = shelfCode,
                 Status = package.Status.ToString(),
                 IsCod = package.IsCod,

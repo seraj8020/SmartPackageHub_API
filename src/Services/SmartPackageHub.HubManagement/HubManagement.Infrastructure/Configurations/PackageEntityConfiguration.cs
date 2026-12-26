@@ -35,6 +35,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.PreferredDeliveryMethod).HasMaxLength(30);
             builder.Property(e => e.CourierAwb).IsRequired().HasMaxLength(100);
             builder.Property(p => p.Category).HasMaxLength(100);
+            builder.Property(p => p.SellerName).HasMaxLength(100);
             builder.Property(p => p.CourierPartner).HasMaxLength(100);
             builder.Property(p => p.RecipientName).HasMaxLength(150);
             builder.Property(p => p.TowerWing).HasMaxLength(100);

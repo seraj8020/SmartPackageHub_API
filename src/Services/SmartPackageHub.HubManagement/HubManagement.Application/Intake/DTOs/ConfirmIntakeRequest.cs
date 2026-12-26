@@ -24,6 +24,7 @@ namespace HubManagement.Application.Intake.DTOs
         public bool IsDamaged { get; set; }
         public string? DamageNote { get; set; }
         public string? Category { get; set; }
+        public string? SellerName { get; set; }
         public bool IsColdStorage { get; set; }
         public double? Weight { get; set; }
         public double? Length { get; set; }

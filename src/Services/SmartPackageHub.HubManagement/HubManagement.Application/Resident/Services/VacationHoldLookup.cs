@@ -18,6 +18,26 @@ namespace HubManagement.Application.HubResidents.Services
             return active.FirstOrDefault(hold => hold.CoversDate(date));
         }
 
+        public static async Task<Dictionary<Guid, VacationHold>> FindCoveringByResidentsAsync(
+            IRepository<VacationHold>? holds,
+            IReadOnlyCollection<Guid> residentIds,
+            DateTime date)
+        {
+            var result = new Dictionary<Guid, VacationHold>();
+            if (holds is null || residentIds.Count == 0)
+                return result;
+
+            var active = await holds.ListAsync(
+                hold => hold.IsActive && residentIds.Contains(hold.ResidentId),
+                noTracking: true).ConfigureAwait(false);
+            foreach (var hold in active.Where(hold => hold.CoversDate(date)))
+            {
+                result.TryAdd(hold.ResidentId, hold);
+            }
+
+            return result;
+        }
+
         /// <summary>
         /// Blocks door dispatch/handover when the resident has a covering hold or the package
         /// was tagged with a vacation hold at intake.

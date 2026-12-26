@@ -10,6 +10,7 @@ namespace HubManagement.Application.Intake.DTOs
         public string PkgNumber { get; set; } = string.Empty;
         public string Awb { get; set; } = string.Empty;
         public string? Courier { get; set; }
+        public string? SellerName { get; set; }
         public string ShelfCode { get; set; } = string.Empty;
         public string Status { get; set; } = "Received";
         public bool IsCod { get; set; }

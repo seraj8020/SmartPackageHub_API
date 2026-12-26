@@ -14,5 +14,6 @@ namespace HubManagement.Application.Intake.DTOs
         public bool IsActive { get; set; }
         public string? PhoneNumber { get; set; }
         public string Unit { get; set; } = string.Empty;
+        public ActiveVacationHoldDto? ActiveVacationHold { get; set; }
     }
 }

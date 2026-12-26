@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HubManagement.Application.Returns.DTOs;
 using HubManagement.Application.Returns.Services;
 using HubManagement.Core.Hubs.Entities;
@@ -38,6 +39,9 @@ namespace HubManagement.Application.Returns.Commands
         private readonly IRepository<AuditLog> _auditLogs;
         private readonly IOutboundMessageQueue _outboundQueue;
         private readonly ILogger<RequestPackageReturnCommandHandler> _logger;
+        private readonly IRepository<Society>? _societies;
+        private readonly IRepository<UserSociety>? _userSocieties;
+        private readonly IRepository<User>? _users;
 
         public RequestPackageReturnCommandHandler(
             IRepository<Package> packages,
@@ -49,7 +53,10 @@ namespace HubManagement.Application.Returns.Commands
             IRepository<AuditLog> auditLogs,
             IOutboundMessageQueue outboundQueue,
             ILogger<RequestPackageReturnCommandHandler> logger,
-            IUnitOfWork unitOfWork) : base(unitOfWork)
+            IUnitOfWork unitOfWork,
+            IRepository<Society>? societies = null,
+            IRepository<UserSociety>? userSocieties = null,
+            IRepository<User>? users = null) : base(unitOfWork)
         {
             _packages = packages;
             _returns = returns;
@@ -60,6 +67,9 @@ namespace HubManagement.Application.Returns.Commands
             _auditLogs = auditLogs;
             _outboundQueue = outboundQueue;
             _logger = logger;
+            _societies = societies;
+            _userSocieties = userSocieties;
+            _users = users;
         }
 
         public override async Task<PackageReturnCommandResult> Handle(
@@ -79,6 +89,16 @@ namespace HubManagement.Application.Returns.Commands
             var package = gate.Package!;
             var packageResidentId = gate.ResidentId;
 
+            var society = _societies is null
+                ? null
+                : await _societies.GetByIdAsync(package.SocietyId).ConfigureAwait(false);
+            var pickupWindowError = ReturnPickupWindowValidator.Validate(
+                payload.PickupWindowStartUtc,
+                payload.PickupWindowEndUtc,
+                society);
+            if (pickupWindowError is not null)
+                return PackageReturnCommandResult.Fail(pickupWindowError);
+
             PackageReturn packageReturn;
             try
             {
@@ -87,7 +107,10 @@ namespace HubManagement.Application.Returns.Commands
                     package.SocietyId,
                     packageResidentId,
                     reason,
-                    payload.Note);
+                    payload.Note,
+                    pickupWindowStartUtc: payload.PickupWindowStartUtc,
+                    pickupWindowEndUtc: payload.PickupWindowEndUtc,
+                    pickupWindowLabel: payload.PickupWindowLabel);
             }
             catch (ArgumentException ex)
             {
@@ -104,17 +127,45 @@ namespace HubManagement.Application.Returns.Commands
                 packageReturn.Id,
                 "ReturnRequested",
                 DateTime.UtcNow,
-                $"{{\"reason\":\"{reason}\",\"packageId\":\"{package.Id}\"}}"));
+                JsonSerializer.Serialize(new
+                {
+                    reason = reason.ToString(),
+                    packageId = package.Id,
+                    pickupWindowStartUtc = packageReturn.PickupWindowStartUtc,
+                    pickupWindowEndUtc = packageReturn.PickupWindowEndUtc,
+                    pickupWindowLabel = packageReturn.PickupWindowLabel,
+                })));
 
             // Same commit as the return so Redis/SMS cannot delay the mobile response.
-            var smsToEnqueue = PrepareReturnRequestedNotices(package, packageReturn, resident);
+            var smsItems = new List<OutboundMessageWorkItem>();
+            var residentSms = PrepareReturnRequestedNotices(package, packageReturn, resident);
+            if (residentSms is not null)
+                smsItems.Add(residentSms);
+
+            var staffSmsItems = ReturnPickupStaffNotifier.PrepareStaffNotices(
+                _userSocieties,
+                _users,
+                _notifications,
+                package,
+                packageReturn,
+                resident);
+            smsItems.AddRange(staffSmsItems);
+
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
             LogReturnRequested(_logger, packageReturn.Id, package.Id, null);
-            await TryEnqueueReturnSmsAsync(packageReturn.Id, smsToEnqueue, cancellationToken).ConfigureAwait(false);
+
+            foreach (var sms in smsItems)
+            {
+                await TryEnqueueReturnSmsAsync(packageReturn.Id, sms, cancellationToken).ConfigureAwait(false);
+            }
+
+            var confirmationMessage = string.IsNullOrWhiteSpace(packageReturn.PickupWindowLabel)
+                ? "Return request received. Staff will guide pickup/drop."
+                : $"Return request received. Staff will collect your parcel during {packageReturn.PickupWindowLabel}.";
 
             return PackageReturnCommandResult.Ok(
                 PackageReturnMapper.ToDto(packageReturn, package: package, resident: resident),
-                "Return request received. Staff will guide pickup/drop.");
+                confirmationMessage);
         }
 
         private async Task<(PackageReturnCommandResult? Error, Package? Package, Guid ResidentId)> ValidateReturnRequestAsync(
@@ -225,9 +276,10 @@ namespace HubManagement.Application.Returns.Commands
                 return null;
 
             const string templateName = "ReturnRequested";
-            var copy = TransactionalSmsTemplates.ServiceAlert(
-                $"Return request received. Staff will guide pickup/drop. Courier {package.CourierPartner ?? "Courier"}",
-                package.PkgNumber);
+            var summary = string.IsNullOrWhiteSpace(packageReturn.PickupWindowLabel)
+                ? $"Return request received. Staff will guide pickup/drop. Courier {package.CourierPartner ?? "Courier"}"
+                : $"Return request received for pickup {packageReturn.PickupWindowLabel}. Staff will collect from your flat. Courier {package.CourierPartner ?? "Courier"}";
+            var copy = TransactionalSmsTemplates.ServiceAlert(summary, package.PkgNumber);
             var body = copy.Body;
 
             var push = Notification.Create(

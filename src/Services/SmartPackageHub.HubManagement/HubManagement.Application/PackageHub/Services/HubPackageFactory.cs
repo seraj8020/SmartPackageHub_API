@@ -52,13 +52,15 @@ namespace HubManagement.Application.PackageHub.Services
             double? width = null,
             double? height = null,
             bool isCod = false,
-            decimal? codAmount = null)
+            decimal? codAmount = null,
+            string? sellerName = null)
         {
             var name = Limit(First(recipientName, resident?.FullName) ?? "Unassigned", 150);
             var wing = Limit(First(tower, resident?.TowerWing) ?? "NA", 100);
             // UnitNumber only allows letters/digits/space/hyphen — scrub OCR junk so confirm does not 500.
             var unit = SanitizeUnit(Limit(First(flat, resident?.Unit?.Value) ?? "NA", 50));
             var partner = Limit(string.IsNullOrWhiteSpace(courier) ? "Courier" : courier.Trim(), 100);
+            var resolvedSeller = string.IsNullOrWhiteSpace(sellerName) ? null : Limit(sellerName.Trim(), 100);
             string resolvedCategory;
             if (!string.IsNullOrWhiteSpace(category))
                 resolvedCategory = Limit(category.Trim(), 100);
@@ -90,7 +92,8 @@ namespace HubManagement.Application.PackageHub.Services
                 isCod: isCod,
                 codAmount: resolvedCodAmount,
                 pkgNumber: pkgNumber,
-                category: resolvedCategory);
+                category: resolvedCategory,
+                sellerName: resolvedSeller);
         }
 
         private static double PositiveOrDefault(double? value, double fallback) =>

@@ -32,6 +32,9 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
             builder.Property(e => e.Reason).HasConversion<string>().IsRequired().HasMaxLength(50);
             builder.Property(e => e.Note).HasMaxLength(PackageReturn.NoteMaxLength);
             builder.Property(e => e.RequestedAtUtc).IsRequired();
+            builder.Property(e => e.PickupWindowStartUtc);
+            builder.Property(e => e.PickupWindowEndUtc);
+            builder.Property(e => e.PickupWindowLabel).HasMaxLength(PackageReturn.PickupWindowLabelMaxLength);
             builder.Property(e => e.ReceivedAtUtc);
             builder.Property(e => e.ReceivedByStaffUserId);
             builder.Property(e => e.ShelfId);
@@ -85,6 +88,9 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
         {
             builder.HasIndex(e => new { e.SocietyId, e.Status, e.RequestedAtUtc })
                 .HasDatabaseName("IX_PackageReturns_SocietyId_Status_RequestedAtUtc");
+
+            builder.HasIndex(e => new { e.SocietyId, e.Status, e.PickupWindowStartUtc })
+                .HasDatabaseName("IX_PackageReturns_SocietyId_Status_PickupWindowStartUtc");
 
             builder.HasIndex(e => new { e.ResidentId, e.Status })
                 .HasDatabaseName("IX_PackageReturns_ResidentId_Status");

@@ -11,13 +11,18 @@ namespace HubManagement.Application.Intake.Queries
     public sealed class MatchResidentsQueryHandler : QueryHandler<MatchResidentsQuery, MatchResponse>
     {
         private readonly IRepository<Resident> _residents;
+        private readonly IRepository<VacationHold>? _vacationHolds;
 
-        public MatchResidentsQueryHandler(IMapper mapper, IRepository<Resident> residents) : base(mapper)
+        public MatchResidentsQueryHandler(
+            IMapper mapper,
+            IRepository<Resident> residents,
+            IRepository<VacationHold>? vacationHolds = null) : base(mapper)
         {
             _residents = residents;
+            _vacationHolds = vacationHolds;
         }
 
-        protected override Task<MatchResponse> HandleAsync(MatchResidentsQuery request)
+        protected override async Task<MatchResponse> HandleAsync(MatchResidentsQuery request)
         {
             ArgumentNullException.ThrowIfNull(request);
             var tower = request.Tower;
@@ -32,15 +37,14 @@ namespace HubManagement.Application.Intake.Queries
 
             var societyResidents = residents.ToList();
 
-            var byUnit = MatchByUnit(societyResidents, tower, flat);
-            if (byUnit != null)
-                return Task.FromResult(byUnit);
+            var response = MatchByUnit(societyResidents, tower, flat)
+                ?? MatchByName(societyResidents, request.Name)
+                ?? new MatchResponse { Status = "missing", Matches = new List<ResidentMatchDto>() };
 
-            var byName = MatchByName(societyResidents, request.Name);
-            if (byName != null)
-                return Task.FromResult(byName);
-
-            return Task.FromResult(new MatchResponse { Status = "missing", Matches = new List<ResidentMatchDto>() });
+            await ResidentMatchVacationEnricher
+                .AttachActiveHoldsAsync(response.Matches, _vacationHolds, DateTime.UtcNow)
+                .ConfigureAwait(false);
+            return response;
         }
 
         private static MatchResponse? MatchByUnit(List<Resident> societyResidents, string? tower, string? flat)

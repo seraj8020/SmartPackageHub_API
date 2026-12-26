@@ -20,6 +20,7 @@ namespace SmartPackageHub.Common.Services.Messaging
             "IntakeReceived",
             "CodApprovalRequired",
             "ReturnRequested",
+            "StaffReturnPickupRequested",
             "ServiceAlert"
         };
 

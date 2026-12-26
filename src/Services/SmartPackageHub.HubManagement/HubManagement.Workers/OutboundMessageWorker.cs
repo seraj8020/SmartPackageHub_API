@@ -70,12 +70,14 @@ namespace HubManagement.Workers
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             var minInterval = TimeSpan.FromSeconds(1.0 / Math.Max(0.1, _smsOptions.MaxSendsPerSecond));
+            var consecutiveErrors = 0;
 
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
                     var item = await _queue.DequeueAsync(stoppingToken).ConfigureAwait(false);
+                    consecutiveErrors = 0;
                     if (item is null)
                     {
                         await Task.Delay(_queueOptions.DequeuePollMilliseconds, stoppingToken).ConfigureAwait(false);
@@ -95,8 +97,10 @@ namespace HubManagement.Workers
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
+                    consecutiveErrors = Math.Min(consecutiveErrors + 1, 5);
                     LogLoopError(_logger, ex);
-                    await Task.Delay(1000, stoppingToken).ConfigureAwait(false);
+                    var backoffMs = Math.Min(30_000, 1000 * (1 << (consecutiveErrors - 1)));
+                    await Task.Delay(backoffMs, stoppingToken).ConfigureAwait(false);
                 }
             }
         }

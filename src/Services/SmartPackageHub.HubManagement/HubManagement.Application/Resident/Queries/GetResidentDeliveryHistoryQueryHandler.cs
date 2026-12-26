@@ -139,6 +139,9 @@ namespace HubManagement.Application.HubResidents.Queries
                         ReturnReason = packageReturn?.Reason.ToString(),
                         ReturnNote = packageReturn?.Note,
                         ReturnRequestedAtUtc = packageReturn?.RequestedAtUtc,
+                        ReturnPickupWindowStartUtc = packageReturn?.PickupWindowStartUtc,
+                        ReturnPickupWindowEndUtc = packageReturn?.PickupWindowEndUtc,
+                        ReturnPickupWindowLabel = packageReturn?.PickupWindowLabel,
                         ReturnPhotoIds = returnPhotoIds,
                     };
                 })

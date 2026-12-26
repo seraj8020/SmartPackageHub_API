@@ -25,6 +25,7 @@ namespace HubManagement.Core.Hubs.Entities
         public string? PreferredDeliveryMethod { get; private set; }
         public PackageDimensions Dimensions { get; private set; } = null!;
         public string? Category { get; private set; }
+        public string? SellerName { get; private set; }
         [Required]
         public string CourierAwb { get; private set; } = null!;
         public string? CourierPartner { get; private set; }
@@ -70,7 +71,8 @@ namespace HubManagement.Core.Hubs.Entities
             DateTime receivedAt,
             Guid? secureBagId = null,
             Guid? digitalSignOffReceiptId = null,
-            string? category = null)
+            string? category = null,
+            string? sellerName = null)
         {
             this.SocietyId = societyId;
             this.ResidentId = residentId;
@@ -85,6 +87,7 @@ namespace HubManagement.Core.Hubs.Entities
             this.CourierPartner = courierPartnerName;
             this.CourierAwb = courierAwb;
             this.Category = category;
+            this.SellerName = sellerName;
             this.RecipientName = recipientName;
             this.TowerWing = towerWing;
             this.FlatNumber = UnitNumber.Create(flatNumber);
@@ -122,7 +125,8 @@ namespace HubManagement.Core.Hubs.Entities
             string? pkgNumber = null,
             Guid? secureBagId = null,
             Guid? digitalSignOffReceiptId = null,
-            string? category = null)
+            string? category = null,
+            string? sellerName = null)
         {
             var resolvedPkgNumber = string.IsNullOrWhiteSpace(pkgNumber) ? trackingNumber : pkgNumber;
             var codApproval = isCod ? CodApprovalStatus.Pending : CodApprovalStatus.None;
@@ -150,7 +154,8 @@ namespace HubManagement.Core.Hubs.Entities
                 receivedAt,
                 secureBagId,
                 digitalSignOffReceiptId,
-                category);
+                category,
+                sellerName);
             return package;
         }
 

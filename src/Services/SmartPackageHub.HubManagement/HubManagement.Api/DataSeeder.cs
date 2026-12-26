@@ -39,6 +39,7 @@ internal static class DataSeeder
         EnsureStaffPasswords(context);
         EnsurePlatformAdminRole(context);
         EnsurePlatformAdminEmail(context);
+        EnsureDefaultMarketplaceReturnPolicies(context);
         return webApp;
     }
 
@@ -118,6 +119,37 @@ internal static class DataSeeder
             context.SaveChanges();
             Console.WriteLine($"Platform admin email updated to {deliverableEmail}.");
         }
+    }
+
+    private static void EnsureDefaultMarketplaceReturnPolicies(HubDbContext context)
+    {
+        if (context.MarketplaceReturnPolicies.Any())
+            return;
+
+        var now = DateTime.UtcNow;
+        var defaults = new[]
+        {
+            MarketplaceReturnPolicy.Create("Amazon.in", null, 10, false, "Eligible returnable/exchangeable items", true, now),
+            MarketplaceReturnPolicy.Create("Amazon.in", "Apparel & Accessories", 10, false, "Return or exchange on eligible items", true, now),
+            MarketplaceReturnPolicy.Create("Amazon.in", "Smartphones & Electronics", 7, false, "Replacement / service-center swap", true, now),
+            MarketplaceReturnPolicy.Create("Amazon.in", "Large Appliances", 7, false, "Brand installation / replacement", true, now),
+            MarketplaceReturnPolicy.Create("Amazon.in", "Beauty, Personal Care & Grocery", 0, true, "Non-returnable unless damaged, defective, or wrong", true, now),
+            MarketplaceReturnPolicy.Create("Amazon.in", "Books & Home/Furniture", 7, false, "Eligible items; custom pieces excluded", true, now),
+            MarketplaceReturnPolicy.Create("Flipkart", null, 7, false, "Default marketplace return window", true, now),
+            MarketplaceReturnPolicy.Create("Flipkart", "Apparel & Accessories", 10, false, "Refund, replacement, or exchange", true, now),
+            MarketplaceReturnPolicy.Create("Flipkart", "Smartphones & Electronics", 7, false, "Eligible mobiles and small appliances", true, now),
+            MarketplaceReturnPolicy.Create("Flipkart", "Large Appliances", 7, false, "Brand installation / replacement", true, now),
+            MarketplaceReturnPolicy.Create("Flipkart", "Beauty, Personal Care & Grocery", 3, false, "Select groceries and personal care", true, now),
+            MarketplaceReturnPolicy.Create("Flipkart", "Medicines", 2, false, "Eligible medicines", true, now),
+            MarketplaceReturnPolicy.Create("Flipkart", "Books & Home/Furniture", 7, false, "Books, home, and sports gear", true, now),
+            MarketplaceReturnPolicy.Create("Meesho", null, 7, false, "Eligible returns (RVP) or exchanges", true, now),
+            MarketplaceReturnPolicy.Create("Meesho", "Apparel & Accessories", 7, false, "Return or exchange; hygiene items restricted", true, now),
+            MarketplaceReturnPolicy.Create("Meesho", "Beauty, Personal Care & Grocery", 0, true, "Hygiene/safety restricted", true, now),
+        };
+
+        context.MarketplaceReturnPolicies.AddRange(defaults);
+        context.SaveChanges();
+        Console.WriteLine($"Seeded {defaults.Length} default marketplace return policies.");
     }
 
     private static List<User> BuildUsers(List<UserSeed> seeds) =>

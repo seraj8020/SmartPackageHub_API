@@ -37,6 +37,15 @@ namespace HubManagement.Application.HubResidents.DTOs
         /// <summary>When the resident submitted the return request.</summary>
         public DateTime? ReturnRequestedAtUtc { get; set; }
 
+        /// <summary>Optional resident-chosen return pickup period start.</summary>
+        public DateTime? ReturnPickupWindowStartUtc { get; set; }
+
+        /// <summary>Optional resident-chosen return pickup period end.</summary>
+        public DateTime? ReturnPickupWindowEndUtc { get; set; }
+
+        /// <summary>Optional human-readable label for the resident-chosen return pickup period.</summary>
+        public string? ReturnPickupWindowLabel { get; set; }
+
         /// <summary>
         /// Resident return evidence photo ids (stream via return-photos endpoints).
         /// Ids only — keep history payloads small.

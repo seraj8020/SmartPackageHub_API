@@ -59,4 +59,11 @@ internal sealed class InMemoryRepository<T> : IRepository<T>
         TProperty value,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(0);
+
+    public Task ReloadAsync(T entity, CancellationToken cancellationToken = default)
+    {
+        _ = entity;
+        _ = cancellationToken;
+        return Task.CompletedTask;
+    }
 }

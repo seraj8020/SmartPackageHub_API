@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.Json;
 using SmartPackageHub.Common.Services.FeatureFlags.Abstractions;
 using HubManagement.Application.Intake.DTOs;
 using HubManagement.Core.Hubs.Entities;
@@ -39,6 +40,7 @@ namespace HubManagement.Application.PackageHub.Commands
         private readonly IRepository<PackageImage> _images;
         private readonly IRepository<PackageCustodyHop> _custodyHops;
         private readonly IRepository<User> _users;
+        private readonly IRepository<ShelfAssignIdempotency> _idempotency;
         private readonly IntakeNotificationChannel _queue;
         private readonly IFeatureFlags _featureFlags;
         private readonly ILogger<AssignShelfCommandHandler> _logger;
@@ -56,6 +58,7 @@ namespace HubManagement.Application.PackageHub.Commands
             IRepository<PackageImage> images,
             IRepository<PackageCustodyHop> custodyHops,
             IRepository<User> users,
+            IRepository<ShelfAssignIdempotency> idempotency,
             IntakeNotificationChannel queue,
             IFeatureFlags featureFlags,
             ILogger<AssignShelfCommandHandler> logger,
@@ -73,6 +76,7 @@ namespace HubManagement.Application.PackageHub.Commands
             _images = images;
             _custodyHops = custodyHops;
             _users = users;
+            _idempotency = idempotency;
             _queue = queue;
             _featureFlags = featureFlags;
             _logger = logger;
@@ -89,6 +93,32 @@ namespace HubManagement.Application.PackageHub.Commands
                 return new AssignShelfResult { Found = false, Message = "Package was not found." };
             }
 
+            var keyError = ValidateIdempotencyKey(request.IdempotencyKey);
+            if (keyError is not null)
+                return keyError;
+
+            var replay = await TryReplayAsync(request).ConfigureAwait(false);
+            if (replay is not null)
+                return replay;
+
+            return await UnitOfWork!.ExecuteWithSocietyShelfLockAsync(
+                    package.SocietyId,
+                    ct => AssignUnderLockAsync(request, package, ct),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        private async Task<AssignShelfResult> AssignUnderLockAsync(
+            AssignShelfCommand request,
+            Package package,
+            CancellationToken cancellationToken)
+        {
+            var replay = await TryReplayAsync(request).ConfigureAwait(false);
+            if (replay is not null)
+                return replay;
+
+            await _packages.ReloadAsync(package, cancellationToken).ConfigureAwait(false);
+
             if (package.Status != PackageStatus.Received)
             {
                 return new AssignShelfResult
@@ -96,7 +126,9 @@ namespace HubManagement.Application.PackageHub.Commands
                     Found = true,
                     Conflict = true,
                     Succeeded = false,
-                    Message = $"Only received packages can be shelved (current status: {package.Status}).",
+                    Message = package.Status == PackageStatus.Shelved
+                        ? "Already shelved by another operator."
+                        : $"Only received packages can be shelved (current status: {package.Status}).",
                 };
             }
 
@@ -138,9 +170,26 @@ namespace HubManagement.Application.PackageHub.Commands
                     new { purpose = "Pickup", regenerated = false, source = "shelf", residentId = resident.Id });
             }
 
-            await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
-
             var intake = _intakes.FetchMulti(row => row.PackageId == package.Id).FirstOrDefault();
+            var receipt = await MapReceiptAsync(intake, package, shelf?.Code ?? string.Empty, otp, resident)
+                .ConfigureAwait(false);
+            RememberIdempotency(request, receipt);
+
+            try
+            {
+                await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ConcurrentUpdateException)
+            {
+                return new AssignShelfResult
+                {
+                    Found = true,
+                    Conflict = true,
+                    Succeeded = false,
+                    Message = "Already shelved by another operator.",
+                };
+            }
+
             if (intake != null)
                 _queue.Enqueue(intake.Id);
 
@@ -152,7 +201,7 @@ namespace HubManagement.Application.PackageHub.Commands
                 Found = true,
                 Succeeded = true,
                 Message = BuildAssignShelfMessage(shelf, wasSuggested),
-                Receipt = await MapReceiptAsync(intake, package, shelf?.Code ?? string.Empty, otp, resident).ConfigureAwait(false),
+                Receipt = receipt,
             };
         }
 
@@ -224,7 +273,7 @@ namespace HubManagement.Application.PackageHub.Commands
                     false);
             }
 
-            var societyPackages = _packages.FetchMulti(item => item.SocietyId == package.SocietyId).ToList();
+            var societyPackages = LoadOccupyingPackages(package.SocietyId);
             var wantsCold = requestIsColdStorage || package.IsColdStorage;
 
             if (shelf != null && ShelfOccupancy.IsFull(shelf, societyPackages))
@@ -341,6 +390,89 @@ namespace HubManagement.Application.PackageHub.Commands
                 Resident = residentDto,
             });
         }
+
+        private List<Package> LoadOccupyingPackages(Guid societyId) =>
+            _packages.FetchMulti(
+                    item => item.SocietyId == societyId &&
+                            item.ShelfId != null &&
+                            (item.Status == PackageStatus.Shelved || item.Status == PackageStatus.ReturnShelved),
+                    noTracking: true)
+                .ToList();
+
+        private static AssignShelfResult? ValidateIdempotencyKey(string? idempotencyKey)
+        {
+            if (string.IsNullOrWhiteSpace(idempotencyKey))
+                return null;
+            if (idempotencyKey.Trim().Length <= 128)
+                return null;
+
+            return new AssignShelfResult
+            {
+                Found = true,
+                Succeeded = false,
+                Message = "Idempotency-Key must be 128 characters or fewer.",
+            };
+        }
+
+        private async Task<AssignShelfResult?> TryReplayAsync(AssignShelfCommand request)
+        {
+            if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
+                return null;
+
+            var key = request.IdempotencyKey.Trim();
+            var stored = await _idempotency.FirstOrDefaultAsync(row => row.Key == key).ConfigureAwait(false);
+            if (stored is null)
+                return null;
+
+            if (stored.PackageId != request.PackageId)
+            {
+                return new AssignShelfResult
+                {
+                    Found = true,
+                    Conflict = true,
+                    Succeeded = false,
+                    Message = "Idempotency-Key was already used for a different package.",
+                };
+            }
+
+            var receipt = JsonSerializer.Deserialize<ConfirmIntakeResponse>(stored.ResponseJson, IdempotencyJson);
+            if (receipt is null)
+            {
+                return new AssignShelfResult
+                {
+                    Found = true,
+                    Conflict = true,
+                    Succeeded = false,
+                    Message = "The previous shelf assignment could not be replayed.",
+                };
+            }
+
+            return new AssignShelfResult
+            {
+                Found = true,
+                Succeeded = true,
+                Message = "Package shelved.",
+                Receipt = receipt,
+            };
+        }
+
+        private void RememberIdempotency(AssignShelfCommand request, ConfirmIntakeResponse receipt)
+        {
+            if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
+                return;
+
+            _idempotency.Insert(ShelfAssignIdempotency.Create(
+                request.IdempotencyKey.Trim(),
+                request.PackageId,
+                JsonSerializer.Serialize(receipt, IdempotencyJson),
+                DateTime.UtcNow));
+        }
+
+        private static readonly JsonSerializerOptions IdempotencyJson = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+        };
 
         private static string BuildAssignShelfMessage(Shelf? shelf, bool wasSuggested)
         {

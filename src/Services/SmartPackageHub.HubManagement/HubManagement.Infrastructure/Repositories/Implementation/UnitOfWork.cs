@@ -1,4 +1,6 @@
 using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using SmartPackageHub.Applications.Abstractions.Repositories;
 using SmartPackageHub.Domains.Abstractions.DomainEvents;
 using SmartPackageHub.Domains.Abstractions.Entities;
@@ -9,6 +11,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Repositories
     {
         private readonly HubDbContext _context;
         private readonly IMediator _mediator;
+        private IDbContextTransaction? _transaction;
 
         public UnitOfWork(HubDbContext context,
             IMediator mediator)
@@ -27,9 +30,77 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Repositories
 
             // After executing this line all the changes (from any Command Handler and Domain Event Handlers) 
             // performed through the DbContext will be committed
-            await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                await RollbackActiveTransactionAsync(cancellationToken).ConfigureAwait(false);
+                throw new ConcurrentUpdateException(
+                    "The package was updated by another operator.",
+                    ex);
+            }
 
+            await CommitActiveTransactionAsync(cancellationToken).ConfigureAwait(false);
             return true;
+        }
+
+        public async Task<TResult> ExecuteWithSocietyShelfLockAsync<TResult>(
+            Guid societyId,
+            Func<CancellationToken, Task<TResult>> action,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+            if (_transaction is not null)
+                throw new InvalidOperationException("A shelf allocation transaction is already active.");
+
+            _transaction = await _context.Database
+                .BeginTransactionAsync(cancellationToken)
+                .ConfigureAwait(false);
+            try
+            {
+                // Transaction-scoped lock: released on commit or rollback, and shared across API instances.
+                var societyKey = societyId.ToString("D");
+                await _context.Database
+                    .SqlQueryRaw<int>(
+                        """
+                        SELECT 1 AS "Value"
+                        FROM (SELECT pg_advisory_xact_lock(hashtextextended({0}, 0))) AS acquired
+                        """,
+                        societyKey)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+
+                var result = await action(cancellationToken).ConfigureAwait(false);
+                await CommitActiveTransactionAsync(cancellationToken).ConfigureAwait(false);
+                return result;
+            }
+            catch
+            {
+                await RollbackActiveTransactionAsync(cancellationToken).ConfigureAwait(false);
+                throw;
+            }
+        }
+
+        private async Task CommitActiveTransactionAsync(CancellationToken cancellationToken)
+        {
+            if (_transaction is null)
+                return;
+
+            await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await _transaction.DisposeAsync().ConfigureAwait(false);
+            _transaction = null;
+        }
+
+        private async Task RollbackActiveTransactionAsync(CancellationToken cancellationToken)
+        {
+            if (_transaction is null)
+                return;
+
+            await _transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await _transaction.DisposeAsync().ConfigureAwait(false);
+            _transaction = null;
         }
 
         private async Task DispatchEventsAsync()
@@ -82,6 +153,13 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Repositories
 
         public void Dispose()
         {
+            if (_transaction is not null)
+            {
+                _transaction.Rollback();
+                _transaction.Dispose();
+                _transaction = null;
+            }
+
             _context.Dispose();
         }
     }

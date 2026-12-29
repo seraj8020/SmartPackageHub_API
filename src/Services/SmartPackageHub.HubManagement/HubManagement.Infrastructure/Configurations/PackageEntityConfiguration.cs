@@ -20,6 +20,11 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Configurations
         {
             builder.ToTable("Packages");
             builder.HasKey(e => e.Id);
+            // Postgres xmin rejects a second writer that loaded the same package snapshot.
+            builder.Property<uint>("xmin")
+                .HasColumnType("xid")
+                .ValueGeneratedOnAddOrUpdate()
+                .IsConcurrencyToken();
         }
 
         private static void ConfigureProperties(EntityTypeBuilder<Package> builder)

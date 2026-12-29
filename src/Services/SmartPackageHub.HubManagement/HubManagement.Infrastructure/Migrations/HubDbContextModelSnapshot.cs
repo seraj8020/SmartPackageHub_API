@@ -1006,6 +1006,12 @@ namespace HubManagement.Infrastructure.Migrations
                     b.Property<Guid?>("VacationHoldId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CourierAwb")
@@ -1586,6 +1592,35 @@ namespace HubManagement.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Shelves", (string)null);
+                });
+
+            modelBuilder.Entity("HubManagement.Core.Hubs.Entities.ShelfAssignIdempotency", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ResponseJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ShelfAssignIdempotency_Key");
+
+                    b.ToTable("ShelfAssignIdempotency", (string)null);
                 });
 
             modelBuilder.Entity("HubManagement.Core.Hubs.Entities.Society", b =>

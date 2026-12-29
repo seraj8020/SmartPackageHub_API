@@ -66,6 +66,20 @@ namespace HubManagement.Application.Returns.Commands
             if (societyDenied is not null)
                 return societyDenied;
 
+            return await UnitOfWork!.ExecuteWithSocietyShelfLockAsync(
+                    packageReturn.SocietyId,
+                    ct => AssignReturnUnderLockAsync(request, packageReturn, ct),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        private async Task<PackageReturnCommandResult> AssignReturnUnderLockAsync(
+            AssignPackageReturnShelfCommand request,
+            PackageReturn packageReturn,
+            CancellationToken cancellationToken)
+        {
+            await _returns.ReloadAsync(packageReturn, cancellationToken).ConfigureAwait(false);
+
             var staffUserId = request.StaffUserId;
 
             if (packageReturn.Status is not (PackageReturnStatus.ReturnReceived or PackageReturnStatus.ReturnShelved))
@@ -76,6 +90,8 @@ namespace HubManagement.Application.Returns.Commands
             var package = await _packages.GetByIdAsync(packageReturn.PackageId).ConfigureAwait(false);
             if (package is null)
                 return PackageReturnCommandResult.NotFound("Package was not found.");
+
+            await _packages.ReloadAsync(package, cancellationToken).ConfigureAwait(false);
 
             var resolved = ResolveReturnSlot(package, packageReturn.SocietyId, request.Request?.ShelfCode);
             if (resolved.Error is not null)
@@ -104,7 +120,17 @@ namespace HubManagement.Application.Returns.Commands
                 DateTime.UtcNow,
                 $"{{\"shelfCode\":\"{shelf.Code}\",\"packageId\":\"{package.Id}\",\"reason\":\"{packageReturn.Reason}\"}}"));
 
-            await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ConcurrentUpdateException)
+            {
+                return PackageReturnCommandResult.Fail(
+                    "Already shelved by another operator.",
+                    conflict: true);
+            }
+
             LogShelved(_logger, shelf.Code, packageReturn.Id, null);
 
             var resident = await _residents.GetByIdAsync(packageReturn.ResidentId).ConfigureAwait(false);
@@ -149,7 +175,12 @@ namespace HubManagement.Application.Returns.Commands
                     false);
             }
 
-            var societyPackages = _packages.FetchMulti(p => p.SocietyId == package.SocietyId).ToList();
+            var societyPackages = _packages.FetchMulti(
+                    p => p.SocietyId == package.SocietyId &&
+                         p.ShelfId != null &&
+                         (p.Status == PackageStatus.Shelved || p.Status == PackageStatus.ReturnShelved),
+                    noTracking: true)
+                .ToList();
 
             if (shelf is not null && ShelfOccupancy.IsFull(shelf, societyPackages))
             {

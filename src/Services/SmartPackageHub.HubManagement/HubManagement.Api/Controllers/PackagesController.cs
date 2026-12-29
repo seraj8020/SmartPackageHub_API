@@ -233,12 +233,16 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
-        public async Task<ActionResult> AssignShelf(Guid packageId, [FromBody] AssignShelfRequest? request)
+        public async Task<ActionResult> AssignShelf(
+            Guid packageId,
+            [FromBody] AssignShelfRequest? request,
+            [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
         {
             var result = await _mediator.Send(new AssignShelfCommand(
                 packageId,
                 request?.ShelfCode,
-                request?.IsColdStorage ?? false)).ConfigureAwait(false);
+                request?.IsColdStorage ?? false,
+                string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey)).ConfigureAwait(false);
 
             if (!result.Found)
                 return NotFound(new { Message = result.Message });

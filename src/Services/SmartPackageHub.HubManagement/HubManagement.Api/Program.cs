@@ -236,6 +236,7 @@ app.UseCors(options =>
 //This is Required when we are doing ssl communication
 app.UseRouting();
 app.UseRateLimiter();
+app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.DefaultDenySessionMiddleware>();
 app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.SocietyAccessBlockMiddleware>();
 app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.ResidentConsentBlockMiddleware>();
 app.UseAuthorization();

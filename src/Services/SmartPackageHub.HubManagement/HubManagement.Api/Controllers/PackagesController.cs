@@ -7,6 +7,7 @@ using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using SmartPackageHub.Common.ConfigOptions;
+using SmartPackageHub.HubManagement.Api.Auth;
 
 namespace SmartPackageHub.HubManagement.Api.Controllers
 {
@@ -25,6 +26,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(PackageDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -46,6 +48,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPut("{packageId:guid}/dispatch")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -193,6 +196,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost("{packageId:guid}/cod/approve")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Resident)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -207,6 +211,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost("{packageId:guid}/cod/reject")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Resident)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -221,6 +226,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost("{packageId:guid}/shelf")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(ConfirmIntakeResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]

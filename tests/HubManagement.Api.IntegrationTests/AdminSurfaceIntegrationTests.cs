@@ -33,7 +33,8 @@ public sealed class AdminSurfaceIntegrationTests
         await CreateShelfAsync(adminToken, societyId);
         await CreateFaqAsync(adminToken, suffix);
         await CreateCourierAsync(adminToken, societyId, suffix);
-        await CreateSupportTicketAsync(residentId, societyId, residentPhone, suffix);
+        var residentToken = await LoginResidentAsync(residentPhone);
+        await CreateSupportTicketAsync(residentToken, residentId, societyId, residentPhone, suffix);
 
         var staffToken = await LoginStaffAsync(staff.Username, staff.Password);
         await AssertGetAsync("/api/v2/auth/staff/session", staffToken);
@@ -225,9 +226,24 @@ public sealed class AdminSurfaceIntegrationTests
         Assert.True(response.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK, body);
     }
 
-    private async Task CreateSupportTicketAsync(Guid residentId, Guid societyId, string phone, string suffix)
+    private async Task<string> LoginResidentAsync(string phone)
     {
-        var response = await _client.PostAsJsonAsync("/api/v2/support/requests", new
+        var otpResponse = await _client.PostAsJsonAsync("/api/v2/auth/resident/otp/request", new { phoneNumber = phone });
+        var otpText = await otpResponse.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, otpResponse.StatusCode);
+        var otpBody = JsonSerializer.Deserialize<JsonElement>(otpText, Json);
+        var otp = otpBody.TryGetProperty("otp", out var otpValue) ? otpValue.GetString() : "123456";
+        var verify = await _client.PostAsJsonAsync("/api/v2/auth/resident/otp/verify", new { phoneNumber = phone, otp });
+        var verifyText = await verify.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+        var token = JsonSerializer.Deserialize<JsonElement>(verifyText, Json).GetProperty("token").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(token));
+        return token!;
+    }
+
+    private async Task CreateSupportTicketAsync(string residentToken, Guid residentId, Guid societyId, string phone, string suffix)
+    {
+        using var request = Authorized(HttpMethod.Post, "/api/v2/support/requests", residentToken, new
         {
             residentId,
             societyId,
@@ -239,6 +255,7 @@ public sealed class AdminSurfaceIntegrationTests
             towerWing = "B",
             flatNumber = "202",
         });
+        var response = await _client.SendAsync(request);
         var body = await response.Content.ReadAsStringAsync();
         Assert.True(response.IsSuccessStatusCode, body);
     }

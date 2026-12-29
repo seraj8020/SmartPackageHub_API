@@ -7,6 +7,7 @@ using HubManagement.Application.Societies.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using SmartPackageHub.Common.ConfigOptions;
+using SmartPackageHub.HubManagement.Api.Auth;
 using SmartPackageHub.Infrastructures.ActionResults;
 
 namespace SmartPackageHub.HubManagement.Api.Controllers
@@ -32,6 +33,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpGet("getsocietybyid/{societyid}")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(SocietyDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(Envelope), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(Envelope), StatusCodes.Status404NotFound)]
@@ -43,6 +45,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpGet("{id:guid}")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Any)]
         [ProducesResponseType(typeof(SocietyDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult> Get(Guid id)
@@ -56,6 +59,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Admin)]
         [ProducesResponseType(typeof(SocietyDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<ActionResult> Create([FromBody] CreateSocietyRequest request)
@@ -70,6 +74,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPut("{id:guid}")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Admin)]
         [ProducesResponseType(typeof(SocietyDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -97,6 +102,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         /// </summary>
         [HttpPut("{id:guid}/retention-policy")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Admin)]
         [ProducesResponseType(typeof(SocietyDetailsDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -119,6 +125,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpDelete("{id:guid}")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Admin)]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult> Delete(Guid id)
@@ -132,6 +139,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpGet("{societyid:guid}/shelves")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(List<SocietyShelfDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult> GetShelves(Guid societyid)
@@ -145,6 +153,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost("{societyid:guid}/shelves")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Admin)]
         [ProducesResponseType(typeof(SocietyShelfDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -172,6 +181,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPut("{societyid:guid}/shelves/{shelfid:guid}")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.Admin)]
         [ProducesResponseType(typeof(SocietyShelfDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -200,6 +210,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpGet("{societyid:guid}/packages")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(List<ResidentPackageDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult> GetIntakePackages(Guid societyid)
@@ -213,6 +224,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpGet("{societyid:guid}/shelf-inventory")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(List<ShelfInventoryDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult> GetShelfInventory(
@@ -227,6 +239,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpPost("{societyid:guid}/tower-route/start")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -259,6 +272,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         /// </summary>
         [HttpPost("{societyid:guid}/tower-route/arrived")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -288,6 +302,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpGet("{societyid:guid}/dispatchedpackages")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(List<ResidentPackageDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult> GetDispatchedPackages(Guid societyid)
@@ -301,6 +316,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
 
         [HttpGet("{societyid:guid}/deliveredpackages")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(List<ResidentPackageDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult> GetDeliveredPackages(Guid societyid)

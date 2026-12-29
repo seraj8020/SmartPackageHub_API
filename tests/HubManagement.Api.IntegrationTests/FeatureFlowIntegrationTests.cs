@@ -37,9 +37,9 @@ public sealed class FeatureFlowIntegrationTests
         await CreateShelfAsync(adminToken, societyId, "R-01-1", "A", true);
 
         var staffToken = await LoginStaffAsync(staff.Username, staff.Password);
-        var intake = await ConfirmIntakeAsync(staff.UserId, societyId, residentId, suffix, "DL" + suffix.ToUpperInvariant());
+        var intake = await ConfirmIntakeAsync(staffToken, staff.UserId, societyId, residentId, suffix, "DL" + suffix.ToUpperInvariant());
         var packageId = intake.PackageId;
-        await SendOkAsync(HttpMethod.Post, $"/api/v2/intake/{intake.IntakeId}/damage", null, new { imageBase64 = TinyJpeg, note = "Corner crushed" });
+        await SendOkAsync(HttpMethod.Post, $"/api/v2/intake/{intake.IntakeId}/damage", staffToken, new { imageBase64 = TinyJpeg, note = "Corner crushed" });
         await SendOkAsync(HttpMethod.Post, $"/api/v2/packages/{packageId}/shelf", staffToken, new { shelfCode = "A-01-1", isColdStorage = false });
 
         var residentToken = await LoginAndConsentAsync(phone, residentId);
@@ -64,28 +64,28 @@ public sealed class FeatureFlowIntegrationTests
         var otp = await ReadPickupOtpAsync(staffToken, packageId);
         await SendOkAsync(HttpMethod.Post, $"/api/v2/packages/{packageId}/deliver", staffToken, new { token = otp, method = "CounterPickup" });
 
-        var returnId = ReadGuid(await SendOkAsync(HttpMethod.Post, $"/api/v2/packages/{packageId}/returns", null, new
+        var returnId = ReadGuid(await SendOkAsync(HttpMethod.Post, $"/api/v2/packages/{packageId}/returns", residentToken, new
         {
             residentId,
             reason = "NotAsExpected",
             note = "Wrong size",
         }), "id");
-        await SendOkAsync(HttpMethod.Post, $"/api/v2/returns/{returnId}/photos", null, new { imageBase64 = TinyJpeg, sortOrder = 0 });
+        await SendOkAsync(HttpMethod.Post, $"/api/v2/returns/{returnId}/photos", residentToken, new { imageBase64 = TinyJpeg, sortOrder = 0 });
         await SendOkAsync(HttpMethod.Post, $"/api/v2/returns/{returnId}/receive", staffToken, new { staffUserId = staff.UserId });
         await SendOkAsync(HttpMethod.Post, $"/api/v2/returns/{returnId}/shelf", staffToken, new { shelfCode = "R-01-1", staffUserId = staff.UserId });
         await SendOkAsync(HttpMethod.Get, $"/api/v2/returns/{returnId}", staffToken, null);
         await SendOkAsync(HttpMethod.Get, $"/api/v2/packages/{packageId}/return", staffToken, null);
         await SendOkAsync(HttpMethod.Post, $"/api/v2/returns/{returnId}/courier-pickup", staffToken, new { note = "Collected", awb = "RET" + suffix, staffUserId = staff.UserId });
 
-        await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/vacationhold", null, new
+        await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/vacationhold", residentToken, new
         {
             societyId,
             startDate = DateTime.UtcNow.Date.AddDays(2),
             endDate = DateTime.UtcNow.Date.AddDays(4),
             isActive = true,
         });
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/residents/{residentId}/vacationhold", null, null);
-        await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/vacationhold/cancel", null, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/residents/{residentId}/vacationhold", residentToken, null);
+        await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/vacationhold/cancel", residentToken, null);
 
         var rightsId = ReadGuid(await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/data-rights-requests", residentToken, new
         {
@@ -108,7 +108,7 @@ public sealed class FeatureFlowIntegrationTests
         await SendOkAsync(HttpMethod.Post, $"/api/v2/admin/data-rights-requests/{correctionId}/acknowledge", adminToken, null);
         await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/data-rights-requests/{correctionId}/apply-correction", residentToken, null);
 
-        var ticketId = ReadGuid(await SendOkAsync(HttpMethod.Post, "/api/v2/support/requests", null, new
+        var ticketId = ReadGuid(await SendOkAsync(HttpMethod.Post, "/api/v2/support/requests", residentToken, new
         {
             residentId,
             societyId,
@@ -192,7 +192,7 @@ public sealed class FeatureFlowIntegrationTests
 
         await SendOkAsync(HttpMethod.Post, "/api/v2/auth/platform/password/forgot", null, new { usernameOrEmail = "platform.admin" });
         await SendOkAsync(HttpMethod.Post, "/api/v2/auth/platform/username/forgot", null, new { email = "majid.akhter@pharmarena-x.com" });
-        await SendOkAsync(HttpMethod.Post, "/api/v2/scans/receive", null, new
+        await SendOkAsync(HttpMethod.Post, "/api/v2/scans/receive", staffToken, new
         {
             vendor = "Delhivery",
             rawCode = "SC" + suffix.ToUpperInvariant() + "99",
@@ -203,7 +203,7 @@ public sealed class FeatureFlowIntegrationTests
             flatNumber = "101",
             recipientName = "Resident " + suffix,
         });
-        await SendOkAsync(HttpMethod.Post, $"/api/v2/intake/batch-intake", null, new
+        await SendOkAsync(HttpMethod.Post, $"/api/v2/intake/batch-intake", staffToken, new
         {
             items = new[]
             {
@@ -349,22 +349,27 @@ public sealed class FeatureFlowIntegrationTests
         return ReadString(body, "token")!;
     }
 
-    private async Task<(Guid IntakeId, Guid PackageId)> ConfirmIntakeAsync(Guid staffUserId, Guid societyId, Guid residentId, string suffix, string awb)
+    private async Task<(Guid IntakeId, Guid PackageId)> ConfirmIntakeAsync(string staffToken, Guid staffUserId, Guid societyId, Guid residentId, string suffix, string awb)
     {
-        var response = await _client.PostAsJsonAsync("/api/v2/intake/confirm", new
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v2/intake/confirm")
         {
-            clientRequestId = "feature-" + suffix,
-            tower = "A",
-            flatNumber = "101",
-            recipientName = "Resident " + suffix,
-            courier = "Delhivery",
-            awb,
-            residentId,
-            societyId,
-            staffUserId,
-            matchStatus = "MATCHED",
-            category = "Parcel",
-        });
+            Content = JsonContent.Create(new
+            {
+                clientRequestId = "feature-" + suffix,
+                tower = "A",
+                flatNumber = "101",
+                recipientName = "Resident " + suffix,
+                courier = "Delhivery",
+                awb,
+                residentId,
+                societyId,
+                staffUserId,
+                matchStatus = "MATCHED",
+                category = "Parcel",
+            }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", staffToken);
+        var response = await _client.SendAsync(request);
         var body = await ReadAsync(response);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (ReadGuid(body, "intakeId"), ReadGuid(body, "packageId"));

@@ -117,7 +117,7 @@ public sealed class RetentionWipeAndAnalyticsIntegrationTests
 
     private async Task<Guid> ConfirmAndDeliverAsync(Guid staffUserId, string staffToken, Guid societyId, Guid residentId, string suffix)
     {
-        var confirm = await SendOkAsync(HttpMethod.Post, "/api/v2/intake/confirm", null, new
+        var confirm = await SendOkAsync(HttpMethod.Post, "/api/v2/intake/confirm", staffToken, new
         {
             clientRequestId = "ret-" + suffix,
             tower = "A",

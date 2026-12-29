@@ -47,6 +47,9 @@ public sealed class ApiEndpointTests
     [Fact]
     public async Task ConsentNotice_ReturnsCurrentVersions()
     {
+        var societies = await _client.GetAsync("/api/v2/societies");
+        Assert.Equal(HttpStatusCode.OK, societies.StatusCode);
+
         var response = await _client.GetAsync("/api/v2/consent/notice");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 

@@ -69,8 +69,9 @@ namespace HubManagement.Application.PackageHub.Commands
 
             var fromZone = PackageCustodyRecorder.LatestZone(_custodyHops, package.Id)
                 ?? PackageCustodyHopKinds.DefaultHubZone;
+            var actor = request.StaffUserId != Guid.Empty ? request.StaffUserId : package.StaffUserId;
             var staffName = await PackageCustodyRecorder
-                .ResolveUsernameAsync(_users, package.StaffUserId, cancellationToken)
+                .ResolveUsernameAsync(_users, actor, cancellationToken)
                 .ConfigureAwait(false);
 
             package.DispatchPackage();
@@ -83,7 +84,7 @@ namespace HubManagement.Application.PackageHub.Commands
                 fromZone: fromZone,
                 toZone: PackageCustodyRecorder.DoorZone(package.TowerWing, package.FlatNumber.Value),
                 locationLabel: package.FlatNumber.Value,
-                staffUserId: package.StaffUserId,
+                staffUserId: actor,
                 staffUsername: staffName);
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);

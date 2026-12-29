@@ -4,7 +4,8 @@ namespace HubManagement.Application.PackageHub.DTOs
 {
     /// <summary>
     /// Deliver body. OTP is required; photo / signature / notes are optional proof-of-delivery extras.
-    /// Society / resident / staff are taken from the package when omitted.
+    /// Society and resident are taken from the package when omitted.
+    /// StaffUserId on the body is ignored; delivery is recorded under the signed-in staff member.
     /// </summary>
     [ExcludeFromCodeCoverage]
     public class DeliverPackageRequest

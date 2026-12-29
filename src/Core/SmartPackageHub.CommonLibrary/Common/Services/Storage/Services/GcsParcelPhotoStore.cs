@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -70,19 +71,18 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             // meta downloads that miss on every first save; a retry overwrites the same objects.
             var key = PhotoStoragePaths.ArrivalBlob(id);
             var objectName = ObjectName(key);
-            var payload = bytes.ToArray();
             var type = string.IsNullOrWhiteSpace(contentType) ? "image/jpeg" : contentType;
 
             var stored = new StoredParcelPhoto(
                 id,
                 key,
-                Convert.ToHexString(SHA256.HashData(payload)),
+                Convert.ToHexString(SHA256.HashData(bytes.Span)),
                 type,
-                payload.Length);
+                bytes.Length);
 
             var metaBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(stored));
             await Task.WhenAll(
-                    UploadBytesAsync(objectName, payload, type, cancellationToken),
+                    UploadMemoryAsync(objectName, bytes, type, cancellationToken),
                     UploadBytesAsync(objectName + ".meta.json", metaBytes, "application/json", cancellationToken))
                 .ConfigureAwait(false);
 
@@ -199,7 +199,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             // Damaged packages only — separate directory from arrival/.
             var key = PhotoStoragePaths.DamageBlob(intakeId);
             var objectName = ObjectName(key);
-            await UploadBytesAsync(objectName, bytes.ToArray(), "image/jpeg", cancellationToken)
+            await UploadMemoryAsync(objectName, bytes, "image/jpeg", cancellationToken)
                 .ConfigureAwait(false);
             LogUploaded(_logger, objectName, _bucket, null);
             return key;
@@ -213,7 +213,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
         {
             var key = $"returns/{returnId:N}/{sortOrder}.jpg";
             var objectName = ObjectName(key);
-            await UploadBytesAsync(objectName, bytes.ToArray(), "image/jpeg", cancellationToken)
+            await UploadMemoryAsync(objectName, bytes, "image/jpeg", cancellationToken)
                 .ConfigureAwait(false);
             LogUploaded(_logger, objectName, _bucket, null);
             return key;
@@ -232,7 +232,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             var ext = HandoverFileExtension(mime);
             var key = $"handover/{deliveryId:N}/{safeKind}.{ext}";
             var objectName = ObjectName(key);
-            await UploadBytesAsync(objectName, bytes.ToArray(), mime, cancellationToken)
+            await UploadMemoryAsync(objectName, bytes, mime, cancellationToken)
                 .ConfigureAwait(false);
             LogUploaded(_logger, objectName, _bucket, null);
             return key;
@@ -329,13 +329,22 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             }
         }
 
-        private async Task UploadBytesAsync(
+        private Task UploadBytesAsync(
             string objectName,
             byte[] payload,
             string contentType,
+            CancellationToken cancellationToken) =>
+            UploadMemoryAsync(objectName, payload, contentType, cancellationToken);
+
+        private async Task UploadMemoryAsync(
+            string objectName,
+            ReadOnlyMemory<byte> payload,
+            string contentType,
             CancellationToken cancellationToken)
         {
-            var stream = new MemoryStream(payload);
+            Stream stream = MemoryMarshal.TryGetArray(payload, out var segment) && segment.Array is not null
+                ? new MemoryStream(segment.Array, segment.Offset, segment.Count, writable: false)
+                : new MemoryStream(payload.ToArray(), writable: false);
             await using (stream.ConfigureAwait(false))
             {
                 var obj = new Object

@@ -48,7 +48,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             var key = PhotoStoragePaths.ArrivalBlob(id);
             var path = PhysicalPath(key);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllBytesAsync(path, bytes.ToArray(), cancellationToken).ConfigureAwait(false);
+            await WritePhotoAsync(path, bytes, cancellationToken).ConfigureAwait(false);
             var stored = new StoredParcelPhoto(
                 id,
                 key,
@@ -144,7 +144,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             var key = PhotoStoragePaths.DamageBlob(intakeId);
             var path = PhysicalPath(key);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllBytesAsync(path, bytes.ToArray(), cancellationToken).ConfigureAwait(false);
+            await WritePhotoAsync(path, bytes, cancellationToken).ConfigureAwait(false);
             return key;
         }
 
@@ -157,7 +157,7 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             var key = $"returns/{returnId:N}/{sortOrder}.jpg";
             var path = PhysicalPath(key);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllBytesAsync(path, bytes.ToArray(), cancellationToken).ConfigureAwait(false);
+            await WritePhotoAsync(path, bytes, cancellationToken).ConfigureAwait(false);
             return key;
         }
 
@@ -174,8 +174,20 @@ namespace SmartPackageHub.Common.Services.Storage.Services
             var key = $"handover/{deliveryId:N}/{safeKind}.{ext}";
             var path = PhysicalPath(key);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllBytesAsync(path, bytes.ToArray(), cancellationToken).ConfigureAwait(false);
+            await WritePhotoAsync(path, bytes, cancellationToken).ConfigureAwait(false);
             return key;
+        }
+
+        private static async Task WritePhotoAsync(
+            string path,
+            ReadOnlyMemory<byte> bytes,
+            CancellationToken cancellationToken)
+        {
+            var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+            await using (stream.ConfigureAwait(false))
+            {
+                await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         private static string HandoverFileExtension(string contentType)

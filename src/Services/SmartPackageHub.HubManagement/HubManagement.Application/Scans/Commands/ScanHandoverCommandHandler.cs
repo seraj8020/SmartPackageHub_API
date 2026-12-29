@@ -59,10 +59,11 @@ namespace HubManagement.Application.Scans.Commands
 
             package.MarkCollected();
             var utcNow = DateTime.UtcNow;
+            var actor = request.StaffUserId != Guid.Empty ? request.StaffUserId : package.StaffUserId;
             var delivery = Delivery.Create(
                 package.SocietyId,
                 package.Id,
-                package.StaffUserId,
+                actor,
                 residentId,
                 null,
                 null,
@@ -73,7 +74,7 @@ namespace HubManagement.Application.Scans.Commands
             _deliveries.Insert(delivery);
 
             var staffName = await PackageCustodyRecorder
-                .ResolveUsernameAsync(_users, package.StaffUserId, cancellationToken)
+                .ResolveUsernameAsync(_users, actor, cancellationToken)
                 .ConfigureAwait(false);
             PackageCustodyRecorder.Insert(
                 _custodyHops,
@@ -84,12 +85,12 @@ namespace HubManagement.Application.Scans.Commands
                 fromZone: PackageCustodyRecorder.LatestZone(_custodyHops, package.Id),
                 toZone: PackageCustodyRecorder.DoorZone(package.TowerWing, package.FlatNumber.Value),
                 locationLabel: package.FlatNumber.Value,
-                staffUserId: package.StaffUserId,
+                staffUserId: actor,
                 staffUsername: staffName,
                 notes: "Handover");
 
             await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
-            LogScanHandover(_logger, package.Id, package.StaffUserId.ToString(), null);
+            LogScanHandover(_logger, package.Id, actor.ToString(), null);
             return new PackageCommandResult(true, false, true, "Package handed over", PackageDetailsDto.From(package));
         }
     }

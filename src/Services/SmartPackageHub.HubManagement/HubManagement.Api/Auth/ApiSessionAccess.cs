@@ -19,6 +19,21 @@ namespace SmartPackageHub.HubManagement.Api.Auth
                 : null;
         }
 
+        /// <summary>Returns the signed-in staff user id, or empty when the bearer is not a staff session.</summary>
+        public static async Task<Guid> TryStaffUserIdAsync(
+            HttpContext context,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            var token = ReadBearer(context.Request);
+            if (string.IsNullOrWhiteSpace(token))
+                return Guid.Empty;
+
+            var staffSessions = context.RequestServices.GetRequiredService<StaffSessionStore>();
+            var staff = await staffSessions.GetSessionAsync(token, cancellationToken).ConfigureAwait(false);
+            return staff?.UserId ?? Guid.Empty;
+        }
+
         /// <summary>Resolves any live staff, resident, or admin session for the bearer token.</summary>
         public static async Task<ApiSessionKind?> ResolveAnySessionAsync(
             HttpContext context,

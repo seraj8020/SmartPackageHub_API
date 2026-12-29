@@ -57,7 +57,12 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult> ScanAndHandover([FromBody] ScanHandoverRequest request)
         {
-            var result = await _mediator.Send(new ScanHandoverCommand(request ?? new ScanHandoverRequest())).ConfigureAwait(false);
+            var staffUserId = await ApiSessionAccess
+                .TryStaffUserIdAsync(HttpContext, HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+            var result = await _mediator.Send(
+                    new ScanHandoverCommand(request ?? new ScanHandoverRequest(), staffUserId))
+                .ConfigureAwait(false);
             if (!result.Found)
                 return NotFound(new { Message = result.Message });
             if (!result.Succeeded)

@@ -56,7 +56,10 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<ActionResult> DispatchPackages(Guid packageId)
         {
-            var result = await _mediator.Send(new DispatchPackageCommand(packageId)).ConfigureAwait(false);
+            var staffUserId = await ApiSessionAccess
+                .TryStaffUserIdAsync(HttpContext, HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+            var result = await _mediator.Send(new DispatchPackageCommand(packageId, staffUserId)).ConfigureAwait(false);
             if (!result.Found)
                 return NotFound(new { succeeded = false, message = result.Message });
             if (result.Conflict)

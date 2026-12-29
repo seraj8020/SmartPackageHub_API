@@ -79,10 +79,11 @@ namespace HubManagement.Application.PackageHub.Commands
             package.DeliverPackage();
             var method = string.IsNullOrWhiteSpace(payload.Method) ? "CounterPickup" : payload.Method;
             var notes = BuildNotes(payload.Notes, package);
+            var actor = ResolveActorStaffId(request.StaffUserId, package);
             var delivery = Delivery.Create(
                 package.SocietyId,
                 request.packageId,
-                package.StaffUserId,
+                actor,
                 packageResidentId,
                 otpLog.Id,
                 payload.BatchId,
@@ -97,8 +98,7 @@ namespace HubManagement.Application.PackageHub.Commands
             if (evidenceError is not null)
                 return new PackageCommandResult(true, false, false, evidenceError, null);
 
-            await InsertCustodyHopAsync(package, method, utcNow, cancellationToken).ConfigureAwait(false);
-            var actor = request.StaffUserId != Guid.Empty ? request.StaffUserId : package.StaffUserId;
+            await InsertCustodyHopAsync(package, actor, method, utcNow, cancellationToken).ConfigureAwait(false);
             var podCaptured = !string.IsNullOrWhiteSpace(payload.PhotoBase64)
                 || !string.IsNullOrWhiteSpace(payload.SignatureBase64);
             if (podCaptured)
@@ -172,8 +172,6 @@ namespace HubManagement.Application.PackageHub.Commands
                 return (new PackageCommandResult(true, false, false, "Delivery details do not match the package.", null), null, null, Guid.Empty);
             if (payload.ResidentId is Guid residentId && residentId != Guid.Empty && residentId != packageResidentId)
                 return (new PackageCommandResult(true, false, false, "Delivery details do not match the package.", null), null, null, Guid.Empty);
-            if (payload.StaffUserId is Guid staffUserId && staffUserId != Guid.Empty && staffUserId != package.StaffUserId)
-                return (new PackageCommandResult(true, false, false, "Delivery details do not match the package.", null), null, null, Guid.Empty);
 
             // Photo / signature are optional — OTP already proves the handover when the resident is in a hurry.
             var photoErr = DeliveryEvidenceSaver.ValidateBase64(payload.PhotoBase64, "Photo");
@@ -246,12 +244,13 @@ namespace HubManagement.Application.PackageHub.Commands
 
         private async Task InsertCustodyHopAsync(
             Package package,
+            Guid actorStaffUserId,
             string method,
             DateTime utcNow,
             CancellationToken cancellationToken)
         {
             var staffName = await PackageCustodyRecorder
-                .ResolveUsernameAsync(_users, package.StaffUserId, cancellationToken)
+                .ResolveUsernameAsync(_users, actorStaffUserId, cancellationToken)
                 .ConfigureAwait(false);
             PackageCustodyRecorder.Insert(
                 _custodyHops,
@@ -262,10 +261,13 @@ namespace HubManagement.Application.PackageHub.Commands
                 fromZone: PackageCustodyRecorder.LatestZone(_custodyHops, package.Id),
                 toZone: PackageCustodyRecorder.DoorZone(package.TowerWing, package.FlatNumber.Value),
                 locationLabel: package.FlatNumber.Value,
-                staffUserId: package.StaffUserId,
+                staffUserId: actorStaffUserId,
                 staffUsername: staffName,
                 notes: method);
         }
+
+        private static Guid ResolveActorStaffId(Guid requestStaffUserId, Package package) =>
+            requestStaffUserId != Guid.Empty ? requestStaffUserId : package.StaffUserId;
 
         private static string BuildNotes(string? notes, Package package)
         {

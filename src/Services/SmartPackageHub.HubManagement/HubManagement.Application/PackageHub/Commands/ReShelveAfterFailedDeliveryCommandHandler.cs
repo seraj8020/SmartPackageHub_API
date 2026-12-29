@@ -60,6 +60,20 @@ namespace HubManagement.Application.PackageHub.Commands
                     true, false, false, "Staff is not assigned to this package's society.", null, Forbidden: true);
             }
 
+            return await UnitOfWork!.ExecuteWithSocietyShelfLockAsync(
+                    package.SocietyId,
+                    ct => ReShelveUnderLockAsync(request, package, ct),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        private async Task<PackageCommandResult> ReShelveUnderLockAsync(
+            ReShelveAfterFailedDeliveryCommand request,
+            Package package,
+            CancellationToken cancellationToken)
+        {
+            await _packages.ReloadAsync(package, cancellationToken).ConfigureAwait(false);
+
             if (package.Status != PackageStatus.Dispatched)
             {
                 return new PackageCommandResult(
@@ -88,7 +102,16 @@ namespace HubManagement.Application.PackageHub.Commands
             }
 
             await RecordReturnedCustodyAsync(package, shelf, previousCode, cancellationToken).ConfigureAwait(false);
-            await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await UnitOfWork!.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ConcurrentUpdateException)
+            {
+                return new PackageCommandResult(
+                    true, true, false, "Already updated by another operator.", null);
+            }
+
             LogReShelved(_logger, package.Id, shelf.Code, null);
 
             var message = BuildMessage(shelf.Code, previousCode, resolved.WasSuggested);
@@ -101,9 +124,13 @@ namespace HubManagement.Application.PackageHub.Commands
         {
             var societyShelves = _shelves.FetchMulti(s => s.SocietyId == package.SocietyId).ToList();
             var intakeShelves = societyShelves.Where(s => !s.IsReturnShelf).ToList();
-            var societyPackages = _packages.FetchMulti(p => p.SocietyId == package.SocietyId).ToList();
-            // Dispatched package does not occupy; exclude it anyway if status ever counts.
-            var occupancyPackages = societyPackages.Where(p => p.Id != package.Id).ToList();
+            var occupancyPackages = _packages.FetchMulti(
+                    p => p.SocietyId == package.SocietyId &&
+                         p.Id != package.Id &&
+                         p.ShelfId != null &&
+                         (p.Status == PackageStatus.Shelved || p.Status == PackageStatus.ReturnShelved),
+                    noTracking: true)
+                .ToList();
 
             Shelf? previous = package.ShelfId is Guid previousId
                 ? societyShelves.FirstOrDefault(s => s.Id == previousId)

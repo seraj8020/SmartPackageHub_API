@@ -29,6 +29,7 @@ namespace SmartPackageHub.HubManagement.Infrastructure
         public DbSet<User> Users { get; set; }
         public DbSet<UserSociety> UsersSocieties { get; set; }
         public DbSet<Shelf> Shelves { get; set; }
+        public DbSet<ShelfAssignIdempotency> ShelfAssignIdempotency { get; set; }
         public DbSet<Delivery> Deliveries { get; set; }
         public DbSet<DeliverySlot> DeliverySlots { get; set; }
         public DbSet<Membership> Memberships { get; set; }

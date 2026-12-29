@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Diagnostics;
+using SmartPackageHub.Applications.Abstractions.Repositories;
 
 namespace SmartPackageHub.HubManagement.Api.Diagnostics;
 
@@ -38,6 +39,20 @@ public sealed class UnhandledExceptionHandler : IExceptionHandler
         if (httpContext.Response.HasStarted)
         {
             return false;
+        }
+
+        if (exception is ConcurrentUpdateException)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
+            httpContext.Response.ContentType = "application/json";
+            await httpContext.Response.WriteAsJsonAsync(
+                new
+                {
+                    Message = "Already updated by another operator.",
+                    traceId = correlationId,
+                },
+                cancellationToken).ConfigureAwait(false);
+            return true;
         }
 
         httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;

@@ -108,5 +108,15 @@ namespace SmartPackageHub.HubManagement.Infrastructure.Repositories
             _context.Entry(entity).Property(propertyExpression).CurrentValue = value;
             return await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
+
+        public async Task ReloadAsync(T entity, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(entity);
+            var entry = _context.Entry(entity);
+            if (entry.State == EntityState.Detached)
+                return;
+
+            await entry.ReloadAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 }

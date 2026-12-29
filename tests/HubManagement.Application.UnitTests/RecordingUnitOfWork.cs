@@ -12,6 +12,15 @@ internal sealed class RecordingUnitOfWork : IUnitOfWork
         return Task.FromResult(true);
     }
 
+    public Task<TResult> ExecuteWithSocietyShelfLockAsync<TResult>(
+        Guid societyId,
+        Func<CancellationToken, Task<TResult>> action,
+        CancellationToken cancellationToken = default)
+    {
+        _ = societyId;
+        return action(cancellationToken);
+    }
+
     public void Dispose()
     {
     }

@@ -28,5 +28,8 @@ namespace SmartPackageHub.Applications.Abstractions.Repositories
             Expression<Func<T, TProperty>> propertyExpression,
             TProperty value,
             CancellationToken cancellationToken = default);
+
+        /// <summary>Reloads a tracked entity from the database after a lock is acquired.</summary>
+        Task ReloadAsync(T entity, CancellationToken cancellationToken = default);
     }
 }

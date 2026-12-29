@@ -711,6 +711,7 @@ public sealed class RemainingHandlerCoverageTests
             new InMemoryRepository<PackageImage>(),
             new InMemoryRepository<PackageCustodyHop>(),
             new InMemoryRepository<User>(),
+            new InMemoryRepository<ShelfAssignIdempotency>(),
             new HubManagement.Application.Intake.Services.IntakeNotificationChannel(),
             flags,
             NullLogger<AssignShelfCommandHandler>.Instance,

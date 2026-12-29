@@ -74,6 +74,18 @@ services.AddEndpointsApiExplorer();
 services.AddRedis(builder.Configuration);
 services.AddMemoryCache();
 services.AddHttpContextAccessor();
+services.AddSingleton(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    var maxConcurrent = Math.Max(1, config.GetValue("PhotoUpload:MaxConcurrent", 32));
+    var timeoutSeconds = Math.Max(1, config.GetValue("PhotoUpload:QueueTimeoutSeconds", 90));
+    return new PhotoUploadConcurrencyGate(maxConcurrent, TimeSpan.FromSeconds(timeoutSeconds));
+});
+builder.WebHost.ConfigureKestrel(options =>
+{
+    // Photo uploads are large. Do not abort a queued staff upload for a slow body read.
+    options.Limits.MinRequestBodyDataRate = null;
+});
 
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 services.AddAuthorization();
@@ -237,6 +249,7 @@ app.UseCors(options =>
 app.UseRouting();
 app.UseRateLimiter();
 app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.DefaultDenySessionMiddleware>();
+app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.PhotoUploadConcurrencyMiddleware>();
 app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.SocietyAccessBlockMiddleware>();
 app.UseMiddleware<SmartPackageHub.HubManagement.Api.Middleware.ResidentConsentBlockMiddleware>();
 app.UseAuthorization();

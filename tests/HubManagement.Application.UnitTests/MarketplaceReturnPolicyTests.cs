@@ -24,7 +24,7 @@ public sealed class MarketplaceReturnPolicyTests
     [Fact]
     public void Guard_BlocksWhenRemainingHoldDaysMeetOrExceedSellerAndCategoryWindow()
     {
-        var arrival = new DateTime(2026, 12, 26, 10, 0, 0, DateTimeKind.Utc);
+        var arrival = DateTime.UtcNow.Date;
         var hold = CreateHold(arrival, arrival.AddDays(7));
         var policies = new List<MarketplaceReturnPolicy>
         {

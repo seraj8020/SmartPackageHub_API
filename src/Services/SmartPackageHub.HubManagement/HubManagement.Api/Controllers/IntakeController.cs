@@ -4,11 +4,13 @@ using HubManagement.Application.Intake.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using SmartPackageHub.Common.ConfigOptions;
+using SmartPackageHub.HubManagement.Api.Auth;
 
 namespace SmartPackageHub.HubManagement.Api.Controllers
 {
     [Route("api/v{version:apiVersion}/intake")]
     [ApiController]
+    [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
     public class IntakeController : ControllerBase
     {
         readonly IMediator _mediator;

@@ -34,9 +34,9 @@ public sealed class IntakeFlowIntegrationTests
         await CreateShelfAsync(adminToken, societyId);
 
         var staffToken = await LoginStaffAsync(staff.Username, staff.Password);
-        await AssertIntakeLookupsAsync(societyId, residentPhone);
+        await AssertIntakeLookupsAsync(staffToken, societyId, residentPhone);
 
-        var packageId = await ConfirmIntakeAsync(staff.UserId, societyId, residentId, residentPhone, suffix);
+        var packageId = await ConfirmIntakeAsync(staffToken, staff.UserId, societyId, residentId, residentPhone, suffix);
         await AssignShelfAsync(staffToken, packageId);
         await DispatchAsync(staffToken, packageId);
         var pickupOtp = await GeneratePickupOtpAsync(staffToken, packageId);
@@ -50,13 +50,32 @@ public sealed class IntakeFlowIntegrationTests
     }
 
     [Fact]
-    public async Task IntakeConfirm_RejectsMissingTrackingNumber()
+    public async Task IntakeConfirm_RejectsAnonymousCaller()
     {
         var response = await _client.PostAsJsonAsync("/api/v2/intake/confirm", new
         {
             courier = "Delhivery",
             recipientName = "No Tracking",
         });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task IntakeConfirm_RejectsMissingTrackingNumber()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var adminToken = await LoginPlatformAdminAsync();
+        var societyId = await CreateSocietyAsync(adminToken, suffix);
+        var staff = await InviteStaffAsync(adminToken, societyId, suffix);
+        var staffToken = await LoginStaffAsync(staff.Username, staff.Password);
+
+        using var request = Authorized(HttpMethod.Post, "/api/v2/intake/confirm", staffToken, new
+        {
+            courier = "Delhivery",
+            recipientName = "No Tracking",
+        });
+        var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -187,35 +206,41 @@ public sealed class IntakeFlowIntegrationTests
         return token!;
     }
 
-    private async Task AssertIntakeLookupsAsync(Guid societyId, string phone)
+    private async Task AssertIntakeLookupsAsync(string staffToken, Guid societyId, string phone)
     {
-        var parse = await _client.PostAsJsonAsync("/api/v2/intake/parse", new
+        using var parseRequest = Authorized(HttpMethod.Post, "/api/v2/intake/parse", staffToken, new
         {
             text = "Delhivery AWB DL1234567890 Tower A Flat 101 Deliver to Resident",
         });
+        var parse = await _client.SendAsync(parseRequest);
         Assert.Equal(HttpStatusCode.OK, parse.StatusCode);
 
-        var match = await _client.GetAsync($"/api/v2/intake/match?tower=A&flat=101&societyId={societyId}");
+        using var matchRequest = Authorized(HttpMethod.Get, $"/api/v2/intake/match?tower=A&flat=101&societyId={societyId}", staffToken, null);
+        var match = await _client.SendAsync(matchRequest);
         Assert.Equal(HttpStatusCode.OK, match.StatusCode);
 
-        var search = await _client.GetAsync($"/api/v2/intake/residents?q={phone}&societyId={societyId}");
+        using var searchRequest = Authorized(HttpMethod.Get, $"/api/v2/intake/residents?q={phone}&societyId={societyId}", staffToken, null);
+        var search = await _client.SendAsync(searchRequest);
         Assert.Equal(HttpStatusCode.OK, search.StatusCode);
 
-        var shelf = await _client.GetAsync($"/api/v2/intake/shelf?societyId={societyId}&towerOrWing=A");
+        using var shelfRequest = Authorized(HttpMethod.Get, $"/api/v2/intake/shelf?societyId={societyId}&towerOrWing=A", staffToken, null);
+        var shelf = await _client.SendAsync(shelfRequest);
         Assert.Equal(HttpStatusCode.OK, shelf.StatusCode);
 
-        var carriers = await _client.GetAsync($"/api/v2/intake/carriers?societyId={societyId}");
+        using var carriersRequest = Authorized(HttpMethod.Get, $"/api/v2/intake/carriers?societyId={societyId}", staffToken, null);
+        var carriers = await _client.SendAsync(carriersRequest);
         Assert.Equal(HttpStatusCode.OK, carriers.StatusCode);
     }
 
     private async Task<Guid> ConfirmIntakeAsync(
+        string staffToken,
         Guid staffUserId,
         Guid societyId,
         Guid residentId,
         string phone,
         string suffix)
     {
-        var response = await _client.PostAsJsonAsync("/api/v2/intake/confirm", new
+        using var request = Authorized(HttpMethod.Post, "/api/v2/intake/confirm", staffToken, new
         {
             clientRequestId = "intake-" + suffix,
             tower = "A",
@@ -229,6 +254,7 @@ public sealed class IntakeFlowIntegrationTests
             matchStatus = "MATCHED",
             category = "Parcel",
         });
+        var response = await _client.SendAsync(request);
         var body = await ReadAsync(response);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Received", ReadString(body, "status"));

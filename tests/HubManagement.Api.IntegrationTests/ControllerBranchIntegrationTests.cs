@@ -24,6 +24,10 @@ public sealed class ControllerBranchIntegrationTests
     public async Task AdminSurfaces_RejectAnonymousSessionsAndExerciseErrorMaps()
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/v2/couriers")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsJsonAsync("/api/v2/intake/confirm", new { courier = "Delhivery" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync($"/api/v2/societies/{Guid.NewGuid()}/packages")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsJsonAsync("/api/v2/packages", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/v2/societies")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/v2/admin/faqs")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/v2/admin/support/sla-targets")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/v2/admin/support/requests")).StatusCode);
@@ -101,9 +105,7 @@ public sealed class ControllerBranchIntegrationTests
 
         using var cod = Authorized(HttpMethod.Post, $"/api/v2/packages/{Guid.NewGuid()}/cod/approve", staffToken);
         var codResponse = await _client.SendAsync(cod);
-        Assert.True(
-            codResponse.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.Conflict,
-            await codResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, codResponse.StatusCode);
     }
 
     private static HttpRequestMessage Authorized(HttpMethod method, string url, string token)

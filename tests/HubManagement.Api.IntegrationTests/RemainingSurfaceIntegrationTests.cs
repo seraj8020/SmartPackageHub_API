@@ -47,23 +47,23 @@ public sealed class RemainingSurfaceIntegrationTests
         });
 
         var staffToken = await LoginStaffAsync(staff.Username, staff.Password);
-        await SendOkAsync(HttpMethod.Post, "/api/v2/intake/parse", null, new { text = "Delhivery AWB DL" + suffix.ToUpperInvariant() + " Tower C Flat 303" });
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/intake/match?tower=C&flat=303&name=Surface&societyId={societyId}", null, null);
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/intake/residents?q=Surface&societyId={societyId}", null, null);
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/intake/shelf?societyId={societyId}&towerOrWing=C", null, null);
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/intake/carriers?societyId={societyId}", null, null);
+        await SendOkAsync(HttpMethod.Post, "/api/v2/intake/parse", staffToken, new { text = "Delhivery AWB DL" + suffix.ToUpperInvariant() + " Tower C Flat 303" });
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/intake/match?tower=C&flat=303&name=Surface&societyId={societyId}", staffToken, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/intake/residents?q=Surface&societyId={societyId}", staffToken, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/intake/shelf?societyId={societyId}&towerOrWing=C", staffToken, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/intake/carriers?societyId={societyId}", staffToken, null);
 
         var photoId = Guid.NewGuid().ToString();
-        await SendOkAsync(HttpMethod.Post, "/api/v2/intake/photos/base64", null, new
+        await SendOkAsync(HttpMethod.Post, "/api/v2/intake/photos/base64", staffToken, new
         {
             clientPhotoId = photoId,
             imageBase64 = TinyJpeg,
             contentType = "image/jpeg",
         });
-        await UploadMultipartPhotoAsync(Guid.NewGuid().ToString());
+        await UploadMultipartPhotoAsync(staffToken, Guid.NewGuid().ToString());
 
-        var intake = await ConfirmIntakeAsync(staff.UserId, societyId, residentId, suffix, "RS" + suffix.ToUpperInvariant(), photoId, "C", "303");
-        await SendOkAsync(HttpMethod.Post, "/api/v2/intake/photos/link", null, new { clientPhotoId = photoId, intakeId = intake.IntakeId, packageId = intake.PackageId });
+        var intake = await ConfirmIntakeAsync(staffToken, staff.UserId, societyId, residentId, suffix, "RS" + suffix.ToUpperInvariant(), photoId, "C", "303");
+        await SendOkAsync(HttpMethod.Post, "/api/v2/intake/photos/link", staffToken, new { clientPhotoId = photoId, intakeId = intake.IntakeId, packageId = intake.PackageId });
         await SendOkAsync(HttpMethod.Post, $"/api/v2/packages/{intake.PackageId}/shelf", staffToken, new { shelfCode = "C-01-1", isColdStorage = false });
         await SendOkAsync(HttpMethod.Post, $"/api/v2/packages/{intake.PackageId}/custody-transfer", staffToken, new { toZone = "Tower C cage", locationLabel = "C-01-1", notes = "Moved for route" });
         await SendOkAsync(HttpMethod.Put, $"/api/v2/societies/{societyId}/delivery-slot-windows", adminToken, new
@@ -74,8 +74,8 @@ public sealed class RemainingSurfaceIntegrationTests
                 new { startTime = "15:00", endTime = "18:00", label = "Afternoon", capacity = 5, isDefault = false, sortOrder = 2, isActive = true },
             },
         });
-        await BookFirstAvailableSlotAsync(societyId, residentId, intake.PackageId);
-        var otpBody = await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/otp", null, new { });
+        await BookFirstAvailableSlotAsync(staffToken, societyId, residentId, intake.PackageId);
+        var otpBody = await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/otp", staffToken, new { });
         var collectionOtp = ReadString(otpBody, "otp") ?? "123456";
         await SendOkAsync(HttpMethod.Post, $"/api/v2/societies/{societyId}/tower-route/start", staffToken, new { towerWing = "C" });
         await SendOkAsync(HttpMethod.Post, $"/api/v2/societies/{societyId}/tower-route/arrived", staffToken, new { towerWing = "C", floor = 3 });
@@ -101,8 +101,8 @@ public sealed class RemainingSurfaceIntegrationTests
         });
         await SendOkAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/packages/{intake.PackageId}/authorized-collector/revoke", residentToken, null);
 
-        await SendOkAsync(HttpMethod.Post, "/api/v2/scans/handover", null, new { code = intake.PackageId.ToString(), notes = "Counter handover" });
-        await SendAllowingClientErrorAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/verify-otp", null, new { code = collectionOtp });
+        await SendOkAsync(HttpMethod.Post, "/api/v2/scans/handover", staffToken, new { code = intake.PackageId.ToString(), notes = "Counter handover" });
+        await SendAllowingClientErrorAsync(HttpMethod.Post, $"/api/v2/residents/{residentId}/verify-otp", staffToken, new { code = collectionOtp });
 
         var rejectPhone = "95" + Digits(suffix, '5');
         var rejectResidentId = await AddResidentAsync(societyId, rejectPhone, suffix + "r");
@@ -144,9 +144,9 @@ public sealed class RemainingSurfaceIntegrationTests
         await SendOkAsync(HttpMethod.Get, $"/api/v2/societies/{societyId}", adminToken, null);
         await SendAsync(HttpMethod.Get, $"/api/v2/societies/getsocietybyid/{societyId}", adminToken, null);
         await SendOkAsync(HttpMethod.Get, $"/api/v2/societies/{societyId}/shelves", adminToken, null);
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/support/config", null, null);
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/support/sla-targets", null, null);
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/support/requests?residentId={residentId}", null, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/support/config", residentToken, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/support/sla-targets", residentToken, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/support/requests?residentId={residentId}", residentToken, null);
         await SendOkAsync(HttpMethod.Get, $"/api/v2/admin/support/sla-targets", adminToken, null);
         await SendOkAsync(HttpMethod.Get, $"/api/v2/analytics/dashboard/summary?societyId={societyId}", adminToken, null);
         await SendOkAsync(HttpMethod.Get, $"/api/v2/analytics/dashboard/weekly-trend?societyId={societyId}", adminToken, null);
@@ -156,24 +156,24 @@ public sealed class RemainingSurfaceIntegrationTests
         await SendOkAsync(HttpMethod.Get, $"/api/v2/analytics/audit/packages?societyId={societyId}", adminToken, null);
         await SendOkAsync(HttpMethod.Get, $"/api/v2/analytics/audit/packages/{intake.PackageId}/timeline?societyId={societyId}", adminToken, null);
         await SendOkAsync(HttpMethod.Get, $"/api/v2/analytics/reports/summary?societyId={societyId}", adminToken, null);
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/delivery-slots/availability?societyId={societyId}&packageId={intake.PackageId}", null, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/delivery-slots/availability?societyId={societyId}&packageId={intake.PackageId}", residentToken, null);
         await SendOkAsync(HttpMethod.Post, "/api/v2/webhooks/fast2sms", null, new { request_id = "missing-" + suffix, status = "DELIVRD", mobile = phone });
-        await SendAllowingClientErrorAsync(HttpMethod.Post, $"/api/v2/packages/{intake.PackageId}/cod/approve", staffToken, null);
-        await SendAllowingClientErrorAsync(HttpMethod.Post, $"/api/v2/packages/{intake.PackageId}/cod/reject", staffToken, null);
+        await SendAllowingClientErrorAsync(HttpMethod.Post, $"/api/v2/packages/{intake.PackageId}/cod/approve", residentToken, null);
+        await SendAllowingClientErrorAsync(HttpMethod.Post, $"/api/v2/packages/{intake.PackageId}/cod/reject", residentToken, null);
         await SendAllowingClientErrorAsync(HttpMethod.Post, "/api/v2/auth/platform/mfa/verify", null, new { mfaToken = "missing", code = "000000" });
         await SendAllowingClientErrorAsync(HttpMethod.Post, "/api/v2/auth/platform/password/change", adminToken, new { currentPassword = "wrong-password", newPassword = "Staff@1234" });
         await SendOkAsync(HttpMethod.Post, "/api/v2/auth/resident/logout", residentToken, null);
         await SendAsync(HttpMethod.Get, $"/api/v2/residents/getresidentbyid/{residentId}", staffToken, null);
     }
 
-    private async Task BookFirstAvailableSlotAsync(Guid societyId, Guid residentId, Guid packageId)
+    private async Task BookFirstAvailableSlotAsync(string token, Guid societyId, Guid residentId, Guid packageId)
     {
         var day = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        await SendOkAsync(HttpMethod.Get, $"/api/v2/delivery-slots/availability?societyId={societyId}&date={day:yyyy-MM-dd}&packageId={packageId}", null, null);
+        await SendOkAsync(HttpMethod.Get, $"/api/v2/delivery-slots/availability?societyId={societyId}&date={day:yyyy-MM-dd}&packageId={packageId}", token, null);
         var start = day.ToDateTime(new TimeOnly(15, 0), DateTimeKind.Utc);
         var end = day.ToDateTime(new TimeOnly(18, 0), DateTimeKind.Utc);
 
-        await SendOkAsync(HttpMethod.Post, "/api/v2/delivery-slots", null, new
+        await SendOkAsync(HttpMethod.Post, "/api/v2/delivery-slots", token, new
         {
             societyId,
             residentId,
@@ -185,19 +185,25 @@ public sealed class RemainingSurfaceIntegrationTests
         });
     }
 
-    private async Task UploadMultipartPhotoAsync(string photoId)
+    private async Task UploadMultipartPhotoAsync(string staffToken, string photoId)
     {
         using var content = new MultipartFormDataContent();
         content.Add(new StringContent(photoId), "clientPhotoId");
         var file = new ByteArrayContent(Convert.FromBase64String(TinyJpeg));
         file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
         content.Add(file, "file", "parcel.jpg");
-        var response = await _client.PostAsync("/api/v2/intake/photos", content);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v2/intake/photos")
+        {
+            Content = content,
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", staffToken);
+        var response = await _client.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
         Assert.True(response.IsSuccessStatusCode, text);
     }
 
     private async Task<(Guid IntakeId, Guid PackageId)> ConfirmIntakeAsync(
+        string staffToken,
         Guid staffUserId,
         Guid societyId,
         Guid residentId,
@@ -207,21 +213,26 @@ public sealed class RemainingSurfaceIntegrationTests
         string tower,
         string flat)
     {
-        var response = await _client.PostAsJsonAsync("/api/v2/intake/confirm", new
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v2/intake/confirm")
         {
-            clientRequestId = "surface-" + suffix,
-            clientPhotoId = photoId,
-            tower,
-            flatNumber = flat,
-            recipientName = "Surface " + suffix,
-            courier = "Delhivery",
-            awb,
-            residentId,
-            societyId,
-            staffUserId,
-            matchStatus = "MATCHED",
-            category = "Parcel",
-        });
+            Content = JsonContent.Create(new
+            {
+                clientRequestId = "surface-" + suffix,
+                clientPhotoId = photoId,
+                tower,
+                flatNumber = flat,
+                recipientName = "Surface " + suffix,
+                courier = "Delhivery",
+                awb,
+                residentId,
+                societyId,
+                staffUserId,
+                matchStatus = "MATCHED",
+                category = "Parcel",
+            }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", staffToken);
+        var response = await _client.SendAsync(request);
         var body = await ReadAsync(response);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (ReadGuid(body, "intakeId"), ReadGuid(body, "packageId"));

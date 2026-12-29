@@ -4,11 +4,13 @@ using HubManagement.Application.Scans.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using SmartPackageHub.Common.ConfigOptions;
+using SmartPackageHub.HubManagement.Api.Auth;
 
 namespace SmartPackageHub.HubManagement.Api.Controllers
 {
     [Route("api/v{version:apiVersion}/scans")]
     [ApiController]
+    [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
     public class ScansController : ControllerBase
     {
         readonly IMediator _mediator;

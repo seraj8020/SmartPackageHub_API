@@ -6,6 +6,7 @@ using HubManagement.Application.Intake.Queries;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using SmartPackageHub.Common.ConfigOptions;
+using SmartPackageHub.HubManagement.Api.Auth;
 
 namespace SmartPackageHub.HubManagement.Api.Controllers
 {
@@ -27,6 +28,7 @@ namespace SmartPackageHub.HubManagement.Api.Controllers
         /// </summary>
         [HttpGet("carriers")]
         [MapToApiVersion(ApiVersions.V2)]
+        [RequireApiSession(ApiSessionKind.StaffOrAdmin)]
         [ProducesResponseType(typeof(List<string>), StatusCodes.Status200OK)]
         public async Task<ActionResult> GetCarriers([FromQuery] Guid? societyId, CancellationToken cancellationToken)
         {
